@@ -1638,9 +1638,16 @@ const Lighthouse = () => {
 								<h4 className="text-sm font-semibold text-primary-foreground mb-1">
 									Agent Skills
 								</h4>
-								<p className="text-primary-foreground/70 text-sm leading-relaxed mb-5">
+								<p className="text-primary-foreground/70 text-sm leading-relaxed mb-3">
 									Teach your AI agent to work with Lighthouse. Drop them into
 									Claude Code, VS Code, or any skill-compatible agent.
+								</p>
+								<p className="text-primary-foreground/70 text-sm leading-relaxed mb-5">
+									Use Claude Code or VS Code with GitHub Copilot, or another
+									assistant that supports the MCP Skills extension? Connect the
+									Lighthouse MCP server and all skills come with it, always
+									matching your server version. For other assistants, download
+									the zips below.
 								</p>
 								<ul className="space-y-5">
 									{agentSkills.map((skill) => (
