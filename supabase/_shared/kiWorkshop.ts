@@ -305,10 +305,39 @@ export interface PaymentFacts {
   /** What Stripe took, in the smallest unit (Rappen); null when Stripe did not say. */
   readonly amountTotal?: number | null;
   readonly currency?: string | null;
+  /** What the person saw and paid when Stripe showed another currency, e.g. "EUR 531.20". */
+  readonly paidAs?: string;
 }
 
 const formatAmount = (amount: number | null | undefined, currency: string | null | undefined): string =>
   typeof amount === "number" ? `${(currency ?? "?").toUpperCase()} ${(amount / 100).toFixed(2)}` : "keinen Betrag";
+
+const numberOrNull = (value: unknown): number | null => (typeof value === "number" ? value : null);
+const textOrNull = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
+
+/**
+ * The amount of a paid session in the currency of the price. Payment Links
+ * always use Stripe's Adaptive Pricing (Stripe dashboard, 5 Dec 2026): a person
+ * whom Stripe places abroad may pay in, say, EUR. Then amount_total and
+ * currency are in EUR, and currency_conversion holds the price's CHF amount.
+ * Without that, a payment in EUR would look like a wrong amount.
+ */
+export const amountInPriceCurrency = (session: {
+  readonly amount_total?: unknown;
+  readonly currency?: unknown;
+  readonly currency_conversion?: unknown;
+}): Pick<PaymentFacts, "amountTotal" | "currency" | "paidAs"> => {
+  const paid = { amountTotal: numberOrNull(session.amount_total), currency: textOrNull(session.currency) };
+  const conversion = session.currency_conversion;
+  if (!conversion || typeof conversion !== "object") return paid;
+  const { amount_total: sourceAmount, source_currency: sourceCurrency } = conversion as Record<string, unknown>;
+  if (numberOrNull(sourceAmount) === null || textOrNull(sourceCurrency) === null) return paid;
+  return {
+    amountTotal: numberOrNull(sourceAmount),
+    currency: textOrNull(sourceCurrency),
+    paidAs: formatAmount(paid.amountTotal, paid.currency),
+  };
+};
 
 /**
  * To the team inbox. Says plainly when more people hold seats than there are,
@@ -348,6 +377,9 @@ export const renderTeamNotice = (
       ? [
           `ACHTUNG: Stripe meldet ${formatAmount(facts.amountTotal, facts.currency)}, der Preis ist CHF ${w.amountRappen / 100}. Bitte in Stripe prüfen.`,
         ]
+      : []),
+    ...(facts.paidAs
+      ? [`Die Person zahlte in ihrer Währung: ${facts.paidAs}. Stripe zahlt in CHF aus.`]
       : []),
     `${STATUS_HELP} Zahlungen: Stripe, Konto ${w.stripeAccount}.`,
   ];

@@ -20,15 +20,15 @@ export const WORKSHOP = {
 } as const;
 
 /**
- * The sign-up form on the page. Keep it off until these are done: migrations
- * 0009 and 0010 are applied (done 5 Dec 2026); the Payment Link and the webhook
- * to workshop-webhook exist in the Stripe account "Consulting & Workshops"
- * (done); the webhook's signing secret is in Supabase as
- * STRIPE_WORKSHOP_WEBHOOK_SECRET; one real payment and one invoice request
- * went through. Before that, /ki-sinnvoll-nutzen/?vorschau=anmeldung shows the
- * form anyway, for those tests.
+ * The sign-up form on the page. On since 5 Dec 2026 (Peter: live without a
+ * test payment first): migrations 0009 and 0010 are applied, the Payment Link
+ * and the webhook to workshop-webhook exist in the Stripe account "Consulting
+ * & Workshops", and the webhook's signing secret is in Supabase as
+ * STRIPE_WORKSHOP_WEBHOOK_SECRET (set through the workflow
+ * set-workshop-webhook-secret.yml). Turned off, the page shows the mail path,
+ * and /ki-sinnvoll-nutzen/?vorschau=anmeldung still shows the form.
  */
-export const REGISTRATION_OPEN = false;
+export const REGISTRATION_OPEN = true;
 
 /** The page hides the form at the deadline; the server refuses it then too. */
 export const signUpClosed = (nowMs: number): boolean => nowMs >= Date.parse(WORKSHOP.closesAtIso);

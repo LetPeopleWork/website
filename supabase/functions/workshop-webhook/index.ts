@@ -6,6 +6,7 @@ import {
   type Email,
   KI_WORKSHOP,
   type WorkshopMailConfig,
+  amountInPriceCurrency,
   readWorkshopMailConfig,
   renderConfirmationFailedNotice,
   renderOrphanPaymentNotice,
@@ -80,8 +81,7 @@ const tellTeamOfNewSeat = async (
     mail,
     renderTeamNotice(row, paid.length + invoices.length, Math.max(paid.filter(sameEmail).length, 1), invoices.length, {
       invoicesFromThisEmail: invoices.filter(sameEmail).length,
-      amountTotal: session.amount_total,
-      currency: session.currency,
+      ...amountInPriceCurrency(session),
     }),
     "team notice",
     row.email,

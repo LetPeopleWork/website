@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   KI_WORKSHOP,
+  amountInPriceCurrency,
   MAX_BODY_BYTES,
   paymentLinkFor,
   readWorkshopMailConfig,
@@ -317,6 +318,32 @@ describe("emails", () => {
     expect(renderTeamNotice(registration, 3, 1, 0, { amountTotal: null, currency: null }).text).toContain(
       "Stripe meldet keinen Betrag",
     );
+  });
+
+  it("raises no alarm when a person paid the right price in another currency", () => {
+    const registration = { name: "Anna", email: "anna@example.ch", company: null, note: null };
+    const inEuro = { amount_total: 53120, currency: "eur", currency_conversion: { amount_total: 50000, source_currency: "chf", fx_rate: "1.0624" } };
+    const facts = amountInPriceCurrency(inEuro);
+    expect(facts).toEqual({ amountTotal: 50000, currency: "chf", paidAs: "EUR 531.20" });
+    const mail = renderTeamNotice(registration, 3, 1, 0, facts);
+    expect(mail.subject).not.toContain("BETRAG");
+    expect(mail.text).toContain("Die Person zahlte in ihrer Währung: EUR 531.20. Stripe zahlt in CHF aus.");
+  });
+
+  it("still raises the alarm when the converted price is wrong", () => {
+    const registration = { name: "Anna", email: "anna@example.ch", company: null, note: null };
+    const facts = amountInPriceCurrency({ amount_total: 106, currency: "eur", currency_conversion: { amount_total: 100, source_currency: "chf" } });
+    expect(renderTeamNotice(registration, 3, 1, 0, facts).subject.startsWith("BETRAG PRÜFEN: ")).toBe(true);
+  });
+
+  it("takes Stripe's own amount when there was no conversion, or its data is broken", () => {
+    expect(amountInPriceCurrency({ amount_total: 50000, currency: "chf" })).toEqual({ amountTotal: 50000, currency: "chf" });
+    expect(amountInPriceCurrency({ amount_total: 50000, currency: "chf", currency_conversion: null })).toEqual({ amountTotal: 50000, currency: "chf" });
+    expect(amountInPriceCurrency({ amount_total: 53120, currency: "eur", currency_conversion: { amount_total: "50000", source_currency: "chf" } })).toEqual({
+      amountTotal: 53120,
+      currency: "eur",
+    });
+    expect(amountInPriceCurrency({})).toEqual({ amountTotal: null, currency: null });
   });
 
   it("sends team mails to the workshop inbox, not to the survey inbox", () => {

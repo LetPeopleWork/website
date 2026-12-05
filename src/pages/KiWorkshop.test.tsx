@@ -79,11 +79,13 @@ describe("the German workshop page «KI sinnvoll nutzen»", () => {
     expect(screen.getByRole("main").textContent).not.toMatch(/obaia/i);
   });
 
-  // Off until the workshop's own Stripe account and mail sender are set up and tested (see workshop.ts).
-  it("keeps the sign-up form closed until it is switched on", () => {
-    expect(REGISTRATION_OPEN).toBe(false);
+  // Switched on 5 December 2026 (see workshop.ts).
+  it("shows the sign-up form to everybody, with no mail path next to it", () => {
+    expect(REGISTRATION_OPEN).toBe(true);
     renderPage();
-    expect(screen.queryByTestId("ki-form")).not.toBeInTheDocument();
+    expect(screen.getByTestId("ki-form")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Jetzt anmelden" })).toHaveAttribute("href", "#anmelden");
+    expect(screen.queryByRole("link", { name: /Interesse anmelden/ })).not.toBeInTheDocument();
   });
 
   it("shows the form with the preview link, for the test payment", () => {
@@ -127,7 +129,9 @@ describe("the German workshop page «KI sinnvoll nutzen»", () => {
     expect(screen.getByTestId("ki-form")).toBeInTheDocument();
   });
 
-  it("asks for interest by mail to training@ while the form is closed, with our own tracking", async () => {
+  it("asks for interest by mail to training@ once the form is closed, with our own tracking", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(WORKSHOP.closesAtIso));
     const user = userEvent.setup();
     renderPage();
     const buttons = screen.getAllByRole("link", { name: /Interesse anmelden/ });
