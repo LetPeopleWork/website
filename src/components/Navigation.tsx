@@ -13,6 +13,9 @@ const Navigation = () => {
   // Tools first, company second. Home is the logo.
   const navItems = [
     { name: "AI", href: "/ai", isHash: false },
+    // The German workshop «KI sinnvoll nutzen» (Peter, 5 Dec 2026), on sale
+    // until 3 Feb 2027. German label, because the page is German.
+    { name: "KI-Workshop", href: "/ki-sinnvoll-nutzen/", isHash: false },
     // Sizing Poker left the top menu in October 2026 (weekly, 16 Oct): about
     // three visits a week. It stays live and is linked from the footer, the
     // homepage teaser, the Jira guide and Lighthouse's Refinement tab.

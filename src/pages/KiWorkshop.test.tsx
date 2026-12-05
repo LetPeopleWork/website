@@ -152,10 +152,13 @@ describe("the German workshop page «KI sinnvoll nutzen»", () => {
     expect(document.documentElement.lang).toBe("en");
   });
 
-  it("can only be found through the link", () => {
+  // Linked from the top menu since 5 Dec 2026 (Navigation.test.tsx); still
+  // kept out of search engines, the sitemap and the footer.
+  it("is found through the top menu only, not through search engines", () => {
     renderPage();
     expect(document.head.querySelector('meta[name="robots"]')).toHaveAttribute("content", "noindex, nofollow");
-    for (const file of ["public/sitemap.xml", "public/llms.txt", "src/components/Navigation.tsx", "src/components/SimpleFooter.tsx"]) {
+    expect(readFileSync("src/components/Navigation.tsx", "utf8")).toContain('href: "/ki-sinnvoll-nutzen/"');
+    for (const file of ["public/sitemap.xml", "public/llms.txt", "src/components/SimpleFooter.tsx"]) {
       expect(readFileSync(file, "utf8")).not.toContain("ki-sinnvoll-nutzen");
     }
   });

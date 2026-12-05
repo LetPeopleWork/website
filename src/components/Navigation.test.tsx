@@ -17,6 +17,15 @@ describe("site navigation", () => {
     expect(screen.queryByRole("button", { name: "Sizing Poker" })).toBeNull();
   });
 
+  it("links the German KI workshop from the top menu", () => {
+    render(
+      <MemoryRouter>
+        <Navigation />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("link", { name: "KI-Workshop" })).toHaveAttribute("href", "/ki-sinnvoll-nutzen/");
+  });
+
   it("still links Sizing Poker from the footer", () => {
     render(
       <MemoryRouter>
