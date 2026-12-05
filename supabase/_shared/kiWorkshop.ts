@@ -271,13 +271,16 @@ const contactLines = (person: Contact): string =>
     `Was kostet Zeit: ${person.note ?? "-"}`,
   ].join("\n");
 
-const seatLine = (seatsTaken: number, invoicesOpen: number): string =>
+// An invoice seat counts as taken whether it is paid or not (0009), so the
+// line names invoice seats without claiming they are unpaid, and nobody has to
+// change the status when an invoice is paid.
+const seatLine = (seatsTaken: number, invoiceSeats: number): string =>
   `Belegte Plätze: ${seatsTaken} von ${KI_WORKSHOP.seats}${
-    invoicesOpen > 0 ? `, davon ${invoicesOpen} per Rechnung noch nicht bezahlt` : ""
+    invoiceSeats > 0 ? `, davon ${invoiceSeats} per Rechnung` : ""
   }.`;
 
-const STATUS_HELP =
-  "Alle Anmeldungen: Supabase, Tabelle workshop_registrations. Rechnung bezahlt: status auf paid setzen. Abgesagt oder Fake: status auf cancelled setzen, dann ist der Platz wieder frei.";
+// The one step the team still needs (Peter, 5 Dec 2026: friendly, no list).
+const FREE_SEAT = "geben wir den Platz wieder frei: in Supabase den Status auf «cancelled» setzen.";
 
 /** To the participant, once Stripe has confirmed the payment. */
 export const renderParticipantConfirmation = (registration: Pick<Registration, "name">): Email => {
@@ -348,7 +351,7 @@ export const renderTeamNotice = (
   registration: Contact,
   seatsTaken: number,
   paymentsFromThisEmail = 1,
-  invoicesOpen = 0,
+  invoiceSeats = 0,
   facts: PaymentFacts = {},
 ): Email => {
   const w = KI_WORKSHOP;
@@ -361,7 +364,7 @@ export const renderTeamNotice = (
   const paragraphs = [
     `Neue bezahlte Anmeldung (Karte oder TWINT) für «${w.title}» am ${w.dateLabel}.`,
     contactLines(registration),
-    seatLine(seatsTaken, invoicesOpen),
+    seatLine(seatsTaken, invoiceSeats),
     ...(overbooked
       ? ["ACHTUNG: mehr belegte Plätze als vorhanden. Die letzte Person zahlen wir zurück oder wir finden Platz."]
       : []),
@@ -381,7 +384,7 @@ export const renderTeamNotice = (
     ...(facts.paidAs
       ? [`Die Person zahlte in ihrer Währung: ${facts.paidAs}. Stripe zahlt in CHF aus.`]
       : []),
-    `${STATUS_HELP} Zahlungen: Stripe, Konto ${w.stripeAccount}.`,
+    `Die Zahlung findest du in Stripe, Konto «${w.stripeAccount}». Sagt jemand ab, ${FREE_SEAT}`,
   ];
   const prefix = `${twice ? "DOPPELT BEZAHLT: " : ""}${alsoInvoice ? "DOPPELT ANGEMELDET: " : ""}${
     wrongAmount ? "BETRAG PRÜFEN: " : ""
@@ -408,7 +411,7 @@ export const renderInvoiceRequestNotice = (
     `Rechnungsadresse:\n${registration.billingAddress}`,
     seatLine(seatsTaken, 0).replace(/\.$/, " (mit dieser Anmeldung)."),
     `Bitte prüfen und die Rechnung über CHF ${w.amountRappen / 100} senden (Stripe, Konto ${w.stripeAccount}, Rechnungen). Von uns ging noch keine E-Mail an diese Person: die Rechnung ist ihre Bestätigung.`,
-    STATUS_HELP,
+    `Ist die Rechnung bezahlt, ist nichts weiter zu tun. Sagt die Person ab oder ist die Anmeldung nicht echt, ${FREE_SEAT}`,
   ];
   return {
     subject: `Rechnung senden: KI-Workshop, ${registration.name} (${seatsTaken}/${w.seats})`,

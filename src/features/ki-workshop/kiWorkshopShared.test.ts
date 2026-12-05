@@ -270,14 +270,20 @@ describe("emails", () => {
     expect(over.text).toContain("mehr belegte Plätze als vorhanden");
   });
 
-  it("counts open invoices as taken seats and says so", () => {
+  // Peter, 5 Dec 2026: the team mails close with one friendly line, not a
+  // list of database steps. An invoice seat counts as taken whether it is
+  // paid or not, so nobody has to change anything when an invoice is paid.
+  it("counts invoice seats as taken and closes with a friendly hint", () => {
     const registration = { name: "Anna", email: "anna@example.ch", company: null, note: null };
     const mail = renderTeamNotice(registration, 4, 1, 2);
-    expect(mail.text).toContain("Belegte Plätze: 4 von 10, davon 2 per Rechnung noch nicht bezahlt.");
-    expect(mail.text).toContain("Konto Consulting & Workshops");
+    expect(mail.text).toContain("Belegte Plätze: 4 von 10, davon 2 per Rechnung.");
+    expect(mail.text).toContain(
+      "Die Zahlung findest du in Stripe, Konto «Consulting & Workshops». Sagt jemand ab, geben wir den Platz wieder frei: in Supabase den Status auf «cancelled» setzen.",
+    );
+    expect(mail.text).not.toMatch(/Tabelle|noch nicht bezahlt|auf paid/);
   });
 
-  it("asks the team to send the invoice, with the address, and to set the status", () => {
+  it("asks the team to send the invoice, with the address, and says nothing is left to do once it is paid", () => {
     const mail = renderInvoiceRequestNotice(
       { name: "<b>Anna</b>", email: "anna@example.ch", company: "Muster AG", note: null, billingAddress: "Muster AG\n8001 Zürich" },
       3,
@@ -285,7 +291,10 @@ describe("emails", () => {
     expect(mail.subject).toBe("Rechnung senden: KI-Workshop, <b>Anna</b> (3/10)");
     expect(mail.text).toContain("Rechnungsadresse:\nMuster AG\n8001 Zürich");
     expect(mail.text).toContain("CHF 500");
-    expect(mail.text).toContain("status auf paid setzen");
+    expect(mail.text).toContain(
+      "Ist die Rechnung bezahlt, ist nichts weiter zu tun. Sagt die Person ab oder ist die Anmeldung nicht echt, geben wir den Platz wieder frei: in Supabase den Status auf «cancelled» setzen.",
+    );
+    expect(mail.text).not.toMatch(/Tabelle|auf paid/);
     expect(mail.text).toContain("keine E-Mail an diese Person");
     expect(mail.html).toContain("&lt;b&gt;Anna&lt;/b&gt;");
     expect(mail.html).not.toContain("<b>Anna</b>");
