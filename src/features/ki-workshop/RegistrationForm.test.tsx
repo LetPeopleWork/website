@@ -34,7 +34,7 @@ const setup = (result: RegistrationResult | Error) => {
 const fillIn = async (user: ReturnType<typeof userEvent.setup>, { terms = true } = {}) => {
   await user.type(screen.getByLabelText("Vor- und Nachname"), "Anna Muster");
   await user.type(screen.getByLabelText("E-Mail"), "anna@example.ch");
-  await user.type(screen.getByLabelText(/Firma/), "Muster AG");
+  await user.type(screen.getByLabelText(/^Firma/), "Muster AG");
   if (terms) await user.click(screen.getByRole("checkbox"));
 };
 
@@ -53,6 +53,8 @@ describe("the workshop sign-up form", () => {
       email: "anna@example.ch",
       company: "Muster AG",
       note: "",
+      payment: "checkout",
+      billingAddress: "",
       acceptTerms: true,
       website: "",
     });
@@ -97,6 +99,68 @@ describe("the workshop sign-up form", () => {
     await fillIn(user);
     await submit(user);
     expect(screen.getByRole("alert")).toHaveTextContent("training@letpeople.work");
+  });
+
+  describe("per Rechnung", () => {
+    const ADDRESS = "Muster AG\nBahnhofstrasse 1\n8001 Zürich";
+    const chooseInvoice = (user: ReturnType<typeof userEvent.setup>) =>
+      user.click(screen.getByLabelText("Per Rechnung, zum Beispiel über deine Firma"));
+    const reserve = (user: ReturnType<typeof userEvent.setup>) =>
+      user.click(screen.getByRole("button", { name: "Platz reservieren" }));
+
+    it("asks for the billing address only when the person chooses an invoice", async () => {
+      const { user } = setup({ kind: "invoice-requested" });
+      expect(screen.queryByLabelText("Rechnungsadresse")).toBeNull();
+      await chooseInvoice(user);
+      expect(screen.getByLabelText("Rechnungsadresse")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Weiter zur Zahlung" })).toBeNull();
+    });
+
+    it("sends nothing without a billing address", async () => {
+      const { register, user } = setup({ kind: "invoice-requested" });
+      await fillIn(user);
+      await chooseInvoice(user);
+      await reserve(user);
+      expect(register).not.toHaveBeenCalled();
+      expect(screen.getByRole("alert")).toHaveTextContent("Rechnungsadresse");
+    });
+
+    it("holds the seat, says the invoice follows, and goes nowhere", async () => {
+      const { register, goTo, user } = setup({ kind: "invoice-requested" });
+      await fillIn(user);
+      await chooseInvoice(user);
+      await user.type(screen.getByLabelText("Rechnungsadresse"), ADDRESS);
+      await reserve(user);
+      expect(register).toHaveBeenCalledWith(
+        expect.objectContaining({ payment: "invoice", billingAddress: ADDRESS, email: "anna@example.ch" }),
+      );
+      expect(goTo).not.toHaveBeenCalled();
+      expect(screen.getByRole("status")).toHaveTextContent("wir halten deinen Platz");
+      expect(screen.getByRole("status")).toHaveTextContent("anna@example.ch");
+      expect(JSON.stringify(trackEvent.mock.calls)).not.toMatch(/anna|Muster|Bahnhof/i);
+    });
+
+    it("offers paying now or writing to the team when the day's invoice requests are used up", async () => {
+      const { goTo, user } = setup({ kind: "invoice-busy" });
+      await fillIn(user);
+      await chooseInvoice(user);
+      await user.type(screen.getByLabelText("Rechnungsadresse"), ADDRESS);
+      await reserve(user);
+      expect(goTo).not.toHaveBeenCalled();
+      expect(screen.getByRole("alert")).toHaveTextContent("Per Rechnung sind heute schon viele Anmeldungen eingegangen");
+      expect(screen.getByRole("alert")).toHaveTextContent("Karte oder TWINT");
+      expect(screen.getByRole("button", { name: "Platz reservieren" })).toBeEnabled();
+    });
+
+    it("sends no billing address when the person switches back to paying now", async () => {
+      const { register, user } = setup({ kind: "checkout", url: CHECKOUT });
+      await fillIn(user);
+      await chooseInvoice(user);
+      await user.type(screen.getByLabelText("Rechnungsadresse"), ADDRESS);
+      await user.click(screen.getByLabelText("Jetzt bezahlen, mit Karte oder TWINT"));
+      await submit(user);
+      expect(register).toHaveBeenCalledWith(expect.objectContaining({ payment: "checkout", billingAddress: "" }));
+    });
   });
 
   it("keeps the bot field out of reach for people", () => {

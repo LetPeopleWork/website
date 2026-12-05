@@ -22,6 +22,8 @@ export const createEdgeFunctionRegistration = (client = supabase): WorkshopRegis
         email: input.email,
         company: input.company,
         note: input.note,
+        payment: input.payment,
+        billingAddress: input.billingAddress,
         acceptTerms: input.acceptTerms,
         website: input.website,
       },
@@ -33,8 +35,10 @@ export const createEdgeFunctionRegistration = (client = supabase): WorkshopRegis
     }
     if (isStripeCheckoutUrl(data?.url)) return { kind: "checkout", url: data.url };
     if (
+      data?.outcome === "invoice-requested" ||
       data?.outcome === "already-paid" ||
       data?.outcome === "full" ||
+      data?.outcome === "invoice-busy" ||
       data?.outcome === "busy" ||
       data?.outcome === "closed"
     ) {

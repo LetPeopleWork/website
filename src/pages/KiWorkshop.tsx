@@ -188,7 +188,7 @@ const INCLUDED = [
 ];
 
 const nextSteps = (signUpHere: boolean) => [
-  signUpHere ? "Melde dich hier an und bezahle mit Karte oder TWINT." : `Melde dich per Mail an ${MAIL}.`,
+  signUpHere ? "Melde dich hier an. Du zahlst direkt mit Karte oder TWINT, oder per Rechnung." : `Melde dich per Mail an ${MAIL}.`,
   "Im Vorgespräch finden wir deinen Startpunkt und richten alles ein.",
   `${WORKSHOP.dateLabel}, ${WORKSHOP.timeLabel}: der halbe Tag vor Ort in der Flex Kalkbreite.`,
   "Danach 2 virtuelle Deep Dives, den Rhythmus legt die Gruppe fest.",

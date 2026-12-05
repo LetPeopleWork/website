@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  CARD_ONLY,
   KI_WORKSHOP,
   MAX_BODY_BYTES,
   checkoutSessionForm,
+  readWorkshopMailConfig,
+  renderInvoiceRequestNotice,
+  stripeRefusedTwint,
   clientFingerprint,
   corsHeadersFor,
   escapeHtml,
@@ -28,15 +32,48 @@ describe("parseRegistration", () => {
   it("accepts a complete sign-up and trims it", () => {
     expect(parseRegistration({ ...valid, name: "  Anna   Muster ", email: " anna@example.ch " })).toEqual({
       kind: "ok",
-      value: { name: "Anna Muster", email: "anna@example.ch", company: "Muster AG", note: "Protokolle schreiben" },
+      value: {
+        name: "Anna Muster",
+        email: "anna@example.ch",
+        company: "Muster AG",
+        note: "Protokolle schreiben",
+        payment: "checkout",
+        billingAddress: null,
+      },
     });
+  });
+
+  it("takes an invoice only with a billing address, and keeps its lines", () => {
+    const address = "Muster AG\nBahnhofstrasse 1\n8001 Zürich";
+    expect(parseRegistration({ ...valid, payment: "invoice", billingAddress: ` ${address} ` })).toEqual({
+      kind: "ok",
+      value: expect.objectContaining({ payment: "invoice", billingAddress: address }),
+    });
+    expect(parseRegistration({ ...valid, payment: "invoice" })).toEqual({ kind: "invalid" });
+    expect(parseRegistration({ ...valid, payment: "invoice", billingAddress: "Bern" })).toEqual({ kind: "invalid" });
+    expect(parseRegistration({ ...valid, payment: "invoice", billingAddress: "A".repeat(301) })).toEqual({
+      kind: "invalid",
+    });
+  });
+
+  it("ignores a billing address when the person pays now, and refuses an unknown payment", () => {
+    const parsed = parseRegistration({ ...valid, payment: "checkout", billingAddress: "Muster AG, 8001 Zürich" });
+    expect(parsed).toEqual({ kind: "ok", value: expect.objectContaining({ billingAddress: null }) });
+    expect(parseRegistration({ ...valid, payment: "bitcoin" })).toEqual({ kind: "invalid" });
   });
 
   it("treats company and note as optional", () => {
     const parsed = parseRegistration({ name: "Anna Muster", email: "anna@example.ch", acceptTerms: true });
     expect(parsed).toEqual({
       kind: "ok",
-      value: { name: "Anna Muster", email: "anna@example.ch", company: null, note: null },
+      value: {
+        name: "Anna Muster",
+        email: "anna@example.ch",
+        company: null,
+        note: null,
+        payment: "checkout",
+        billingAddress: null,
+      },
     });
   });
 
@@ -113,9 +150,74 @@ describe("checkoutSessionForm", () => {
     expect(form.get("cancel_url")).toBe(`${KI_WORKSHOP.pageUrl}?anmeldung=abgebrochen#anmelden`);
   });
 
+  it("offers card only when asked to, for the case that Stripe refuses TWINT", () => {
+    const cardOnly = checkoutSessionForm(registration, "reg-123", now, CARD_ONLY);
+    expect(cardOnly.get("payment_method_types[0]")).toBe("card");
+    expect(cardOnly.has("payment_method_types[1]")).toBe(false);
+    expect(cardOnly.get("line_items[0][price_data][unit_amount]")).toBe("50000");
+  });
+
   // Stripe refuses less than 30 minutes from its own clock; 35 leaves room for drift.
   it("closes the session after 35 minutes", () => {
     expect(Number(form.get("expires_at"))).toBe(now / 1000 + 35 * 60);
+  });
+});
+
+describe("stripeRefusedTwint", () => {
+  it("recognises Stripe's answer while TWINT is not available (5 December 2026)", () => {
+    const answer = {
+      error: {
+        message: "The payment method type provided: twint is invalid. Please ensure the provided type is activated in your dashboard.",
+        param: "payment_method_types",
+        type: "invalid_request_error",
+      },
+    };
+    expect(stripeRefusedTwint(400, answer)).toBe(true);
+    expect(stripeRefusedTwint(400, { error: { message: "twint is invalid" } })).toBe(true);
+  });
+
+  it("does not retry for other errors", () => {
+    expect(stripeRefusedTwint(400, { error: { param: "customer_email", message: "Invalid email" } })).toBe(false);
+    expect(stripeRefusedTwint(401, { error: { message: "twint" } })).toBe(false);
+    expect(stripeRefusedTwint(400, null)).toBe(false);
+  });
+});
+
+describe("readWorkshopMailConfig", () => {
+  const env = (values: Record<string, string>) => (key: string) => values[key];
+  const complete = {
+    MAILGUN_API_KEY: "key",
+    MAILGUN_API_BASE: "https://api.eu.mailgun.net",
+    WORKSHOP_MAILGUN_DOMAIN: "mail.letpeople.work",
+    WORKSHOP_MAIL_FROM: "LetPeopleWork <workshop@letpeople.work>",
+    MAILGUN_DOMAIN: "lighthouse.letpeople.work",
+  };
+
+  it("uses the workshop's own domain and sender, not the Lighthouse ones", () => {
+    expect(readWorkshopMailConfig(env(complete))).toEqual({
+      apiKey: "key",
+      apiBase: "https://api.eu.mailgun.net",
+      domain: "mail.letpeople.work",
+      from: "LetPeopleWork <workshop@letpeople.work>",
+    });
+  });
+
+  it("refuses to send from the Lighthouse domain, and needs every setting", () => {
+    expect(readWorkshopMailConfig(env({ ...complete, WORKSHOP_MAILGUN_DOMAIN: "lighthouse.letpeople.work" }))).toBeNull();
+    expect(
+      readWorkshopMailConfig(env({ ...complete, WORKSHOP_MAIL_FROM: "no-reply@lighthouse.letpeople.work" })),
+    ).toBeNull();
+    const { WORKSHOP_MAIL_FROM: _from, ...noSender } = complete;
+    expect(readWorkshopMailConfig(env(noSender))).toBeNull();
+  });
+
+  it("refuses the Lighthouse domain or sender even under another name", () => {
+    const lighthouse = { ...complete, MAILGUN_DOMAIN: "mg.letpeople.work", MAILGUN_FROM: "LetPeopleWork <hello@letpeople.work>" };
+    expect(readWorkshopMailConfig(env(lighthouse))).not.toBeNull();
+    expect(readWorkshopMailConfig(env({ ...lighthouse, WORKSHOP_MAILGUN_DOMAIN: "MG.letpeople.work " }))).toBeNull();
+    expect(
+      readWorkshopMailConfig(env({ ...lighthouse, WORKSHOP_MAIL_FROM: "LetPeopleWork <hello@letpeople.work>" })),
+    ).toBeNull();
   });
 });
 
@@ -187,7 +289,28 @@ describe("emails", () => {
     expect(renderTeamNotice(registration, 3).subject).toBe("Anmeldung KI-Workshop: Anna (3/10)");
     const over = renderTeamNotice(registration, 11);
     expect(over.subject.startsWith("ÜBERBUCHT: ")).toBe(true);
-    expect(over.text).toContain("mehr bezahlte Anmeldungen als Plätze");
+    expect(over.text).toContain("mehr belegte Plätze als vorhanden");
+  });
+
+  it("counts open invoices as taken seats and says so", () => {
+    const registration = { name: "Anna", email: "anna@example.ch", company: null, note: null };
+    const mail = renderTeamNotice(registration, 4, 1, 2);
+    expect(mail.text).toContain("Belegte Plätze: 4 von 10, davon 2 per Rechnung noch nicht bezahlt.");
+    expect(mail.text).toContain("Konto Consulting & Workshops");
+  });
+
+  it("asks the team to send the invoice, with the address, and to set the status", () => {
+    const mail = renderInvoiceRequestNotice(
+      { name: "<b>Anna</b>", email: "anna@example.ch", company: "Muster AG", note: null, billingAddress: "Muster AG\n8001 Zürich" },
+      3,
+    );
+    expect(mail.subject).toBe("Rechnung senden: KI-Workshop, <b>Anna</b> (3/10)");
+    expect(mail.text).toContain("Rechnungsadresse:\nMuster AG\n8001 Zürich");
+    expect(mail.text).toContain("CHF 500");
+    expect(mail.text).toContain("status auf paid setzen");
+    expect(mail.text).toContain("keine E-Mail an diese Person");
+    expect(mail.html).toContain("&lt;b&gt;Anna&lt;/b&gt;");
+    expect(mail.html).not.toContain("<b>Anna</b>");
   });
 
   it("tells the team when one address paid twice", () => {
@@ -198,6 +321,27 @@ describe("emails", () => {
     expect(twice.text).toContain("2-mal bezahlt");
   });
 
+  it("tells the team when the same address also holds a seat per invoice", () => {
+    const registration = { name: "Anna", email: "anna@example.ch", company: null, note: null };
+    expect(renderTeamNotice(registration, 4, 1, 1, { invoicesFromThisEmail: 0 }).subject).not.toContain("DOPPELT");
+    const both = renderTeamNotice(registration, 4, 1, 1, { invoicesFromThisEmail: 1 });
+    expect(both.subject.startsWith("DOPPELT ANGEMELDET: ")).toBe(true);
+    expect(both.text).toContain("auch einen Platz per Rechnung");
+    expect(both.text).toContain("Rechnung nicht senden oder in Stripe stornieren");
+  });
+
+  it("tells the team when Stripe took another amount than the price", () => {
+    const registration = { name: "Anna", email: "anna@example.ch", company: null, note: null };
+    expect(renderTeamNotice(registration, 3, 1, 0, { amountTotal: 50000, currency: "chf" }).subject).not.toContain("BETRAG");
+    const cheap = renderTeamNotice(registration, 3, 1, 0, { amountTotal: 100, currency: "chf" });
+    expect(cheap.subject.startsWith("BETRAG PRÜFEN: ")).toBe(true);
+    expect(cheap.text).toContain("Stripe meldet CHF 1.00, der Preis ist CHF 500.");
+    expect(renderTeamNotice(registration, 3, 1, 0, { amountTotal: 50000, currency: "eur" }).text).toContain("EUR 500.00");
+    expect(renderTeamNotice(registration, 3, 1, 0, { amountTotal: null, currency: null }).text).toContain(
+      "Stripe meldet keinen Betrag",
+    );
+  });
+
   it("sends team mails to the workshop inbox, not to the survey inbox", () => {
     expect(KI_WORKSHOP.teamInbox).toBe("KIworkshop@letpeople.work");
   });
@@ -206,6 +350,8 @@ describe("emails", () => {
     const mail = renderOrphanPaymentNotice("cs_test_1");
     expect(mail.subject).toBe("KI-Workshop: Zahlung ohne passende Anmeldung");
     expect(mail.text).toContain("cs_test_1");
+    expect(mail.text).toContain("Stripe-Konto: Consulting & Workshops");
+    expect(renderOrphanPaymentNotice("cs_test_1", "Lighthouse").text).toContain("Stripe-Konto: Lighthouse");
   });
 
   it("tells the team to write by hand when the confirmation never went out", () => {

@@ -79,7 +79,7 @@ describe("the German workshop page «KI sinnvoll nutzen»", () => {
     expect(screen.getByRole("main").textContent).not.toMatch(/obaia/i);
   });
 
-  // Off until migration 0007 is applied, TWINT is on in Stripe and a test payment went through.
+  // Off until the workshop's own Stripe account and mail sender are set up and tested (see workshop.ts).
   it("keeps the sign-up form closed until it is switched on", () => {
     expect(REGISTRATION_OPEN).toBe(false);
     renderPage();

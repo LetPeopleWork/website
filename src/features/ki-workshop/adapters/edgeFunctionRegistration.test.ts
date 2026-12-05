@@ -11,6 +11,8 @@ const input = {
   email: "anna@example.ch",
   company: "",
   note: "",
+  payment: "checkout" as const,
+  billingAddress: "",
   acceptTerms: true,
   website: "",
 };
@@ -46,7 +48,14 @@ describe("the register-workshop adapter", () => {
     expect(await createEdgeFunctionRegistration(client).register(input)).toEqual({ kind: "busy" });
   });
 
-  it.each(["full", "already-paid", "busy", "closed"] as const)("passes on the outcome %s", async (outcome) => {
+  it("sends the invoice choice with the billing address", async () => {
+    const { invoke, client } = clientAnswering({ data: { outcome: "invoice-requested" } });
+    const invoice = { ...input, payment: "invoice" as const, billingAddress: "Muster AG\nBahnhofstrasse 1\n8001 Zürich" };
+    expect(await createEdgeFunctionRegistration(client).register(invoice)).toEqual({ kind: "invoice-requested" });
+    expect(invoke).toHaveBeenCalledWith("register-workshop", { body: invoice });
+  });
+
+  it.each(["full", "already-paid", "invoice-busy", "busy", "closed"] as const)("passes on the outcome %s", async (outcome) => {
     const { client } = clientAnswering({ data: { outcome } });
     expect(await createEdgeFunctionRegistration(client).register(input)).toEqual({ kind: outcome });
   });

@@ -20,10 +20,12 @@ export const WORKSHOP = {
 } as const;
 
 /**
- * The sign-up form on the page. Keep it off until three things are done:
- * migration 0007 is applied, TWINT is switched on in Stripe, and one real
- * payment went through. Before that, /ki-sinnvoll-nutzen/?vorschau=anmeldung
- * shows the form anyway, for that test.
+ * The sign-up form on the page. Keep it off until these are done: migrations
+ * 0009 and 0010 are applied; the Stripe account "Consulting & Workshops" has the key
+ * and the webhook to workshop-webhook; the sender on letpeople.work is set up
+ * in Mailgun; one real payment and one invoice request went through. Before
+ * that, /ki-sinnvoll-nutzen/?vorschau=anmeldung shows the form anyway, for
+ * those tests.
  */
 export const REGISTRATION_OPEN = false;
 

@@ -2,3 +2,6 @@ project_id = "tkkghzcpwefwrgacgvdv"
 
 [functions.stripe-webhook]
 verify_jwt = false
+[functions.workshop-webhook]
+# Stripe calls it without a Supabase token; it checks the Stripe signature.
+verify_jwt = false
