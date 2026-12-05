@@ -96,6 +96,7 @@ describe("checkoutSessionForm", () => {
     expect(form.get("payment_method_types[1]")).toBe("twint");
     expect(form.has("payment_method_types[2]")).toBe(false);
     expect(form.get("line_items[0][price_data][currency]")).toBe("chf");
+    expect(form.get("adaptive_pricing[enabled]")).toBe("false");
     expect(form.get("line_items[0][price_data][unit_amount]")).toBe("50000");
     expect(form.get("line_items[0][quantity]")).toBe("1");
   });

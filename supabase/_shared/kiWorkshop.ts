@@ -161,6 +161,10 @@ export const checkoutSessionForm = (
     "payment_method_types[1]": "twint",
     "line_items[0][quantity]": "1",
     "line_items[0][price_data][currency]": "chf",
+    // Always CHF. With Adaptive Pricing (on in the Stripe account) a visitor
+    // that Stripe places outside Switzerland first sees EUR and no TWINT,
+    // while the page says "CHF 500, mit Karte oder TWINT".
+    "adaptive_pricing[enabled]": "false",
     "line_items[0][price_data][unit_amount]": String(KI_WORKSHOP.amountRappen),
     "line_items[0][price_data][product_data][name]": `Workshop «${KI_WORKSHOP.title}», ${KI_WORKSHOP.dateLabel}`,
     customer_email: registration.email,
