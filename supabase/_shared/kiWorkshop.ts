@@ -165,9 +165,7 @@ export const checkoutSessionForm = (
     // that Stripe places outside Switzerland first sees EUR and no TWINT,
     // while the page says "CHF 500, mit Karte oder TWINT".
     "adaptive_pricing[enabled]": "false",
-    // TEMPORARY live test of TWINT, webhook and mails: Stripe charges CHF 1.
-    // Revert this commit right after the test.
-    "line_items[0][price_data][unit_amount]": "100",
+    "line_items[0][price_data][unit_amount]": String(KI_WORKSHOP.amountRappen),
     "line_items[0][price_data][product_data][name]": `Workshop «${KI_WORKSHOP.title}», ${KI_WORKSHOP.dateLabel}`,
     customer_email: registration.email,
     client_reference_id: registrationId,
