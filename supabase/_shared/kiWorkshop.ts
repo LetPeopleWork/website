@@ -5,17 +5,20 @@
 // Safety rules, keep them when editing:
 // - Personal data lives only in public.workshop_registrations, which only the
 //   service role can reach (supabase/migrations/0007 and 0009).
-// - The workshop has its own Stripe account ("Consulting & Workshops") and its
-//   own webhook (functions/workshop-webhook), apart from Lighthouse licenses.
-//   A workshop Checkout Session also carries metadata kind "ki-workshop" and
-//   never the keys customer_name / customer_email: the Lighthouse
-//   stripe-webhook turns sessions with those keys into licenses, and it skips
-//   workshop sessions (routeCheckoutSession).
+// - Payments go to the Stripe account "Consulting & Workshops", apart from
+//   Lighthouse licenses, through one Payment Link made in its dashboard
+//   (KI_WORKSHOP.paymentLinkUrl). The site holds no API key of that account:
+//   register-workshop only adds the sign-up's id (client_reference_id) to the
+//   link, and functions/workshop-webhook, with that account's signing secret,
+//   accepts only sessions of that link (workshopSessionTarget). The Lighthouse
+//   stripe-webhook still skips sessions with metadata kind "ki-workshop"
+//   (routeCheckoutSession), left from the first version.
 // - No email goes to a participant before Stripe has confirmed the payment,
 //   so nobody can use the form to send mail to someone else. An invoice
 //   request mails only the team inbox; the team's invoice is the confirmation.
-// - Workshop mail never goes out from the Lighthouse domain (Benjamin,
-//   2026-12-05): readWorkshopMailConfig refuses it.
+// - Workshop mail shows the sender workshop@letpeople.work, never a Lighthouse
+//   address (Benjamin, 2026-12-05). It goes through the site's one Mailgun
+//   domain, like every other mail of the site (readWorkshopMailConfig).
 // - The page shows the same facts: src/features/ki-workshop/workshop.ts, kept
 //   equal by src/features/ki-workshop/workshop.parity.test.ts.
 
@@ -35,6 +38,15 @@ export const KI_WORKSHOP = {
   teamInbox: "KIworkshop@letpeople.work",
   /** The Stripe account that takes the payments and sends the invoices. */
   stripeAccount: "Consulting & Workshops",
+  /**
+   * The Payment Link in that account (CHF 500, quantity 1, back to pageUrl
+   * with ?anmeldung=bezahlt), made in the dashboard on 2026-12-05. Its id is
+   * how workshop-webhook knows a session is a workshop payment.
+   */
+  paymentLinkUrl: "https://buy.stripe.com/9B614g8Y95g0diO8RjgIo00",
+  paymentLinkId: "plink_1UjMLD46ocAnoOoP9fJO3ZIE",
+  /** The sender people see; replies reach the team through the letpeople.work catch-all. */
+  mailFrom: "LetPeopleWork <workshop@letpeople.work>",
   /** Sign-up closes at the end of Wednesday 3 February, Swiss time (CET). */
   closesAtIso: "2027-02-03T23:00:00Z",
   closesLabel: "Mittwoch, 3. Februar 2027",
@@ -49,12 +61,6 @@ export const WORKSHOP_SESSION_KIND = "ki-workshop";
 
 /** A sign-up is a few short fields; anything bigger is not a person typing. */
 export const MAX_BODY_BYTES = 8 * 1024;
-
-/**
- * How long Stripe keeps a Checkout Session open. Stripe refuses less than 30
- * minutes from its own clock, so 35 leaves room for delay and clock drift.
- */
-export const CHECKOUT_MINUTES = 35;
 
 /** The server's own check; the page hides the form at the same moment. */
 export const signUpOpen = (nowMs: number): boolean => nowMs < Date.parse(KI_WORKSHOP.closesAtIso);
@@ -170,63 +176,37 @@ export const routeCheckoutSession = (
 ): "ki-workshop" | "license" =>
   metadata?.kind === WORKSHOP_SESSION_KIND ? "ki-workshop" : "license";
 
-/** What the Checkout offers, and what it falls back to when Stripe refuses TWINT. */
-export const CHECKOUT_METHODS = ["card", "twint"] as const;
-export const CARD_ONLY = ["card"] as const;
-
 /**
- * The Checkout Session as Stripe's form-encoded API body. Called with fetch
- * instead of the SDK, so the parameters are exactly these and testable.
- * Card or TWINT, on the Stripe account KI_WORKSHOP.stripeAccount.
+ * Where a sign-up pays: the workshop's Payment Link with the sign-up's id as
+ * client_reference_id, so the webhook finds the row, and the email filled in.
+ * Price, payment methods and the way back are set on the link in Stripe.
  */
-export const checkoutSessionForm = (
-  registration: Pick<Registration, "email">,
-  registrationId: string,
-  nowMs: number,
-  methods: readonly string[] = CHECKOUT_METHODS,
-): URLSearchParams => {
-  const metadata = {
-    kind: WORKSHOP_SESSION_KIND,
-    registration_id: registrationId,
-    workshop: KI_WORKSHOP.slug,
-  };
-  const form = new URLSearchParams({
-    mode: "payment",
-    "line_items[0][quantity]": "1",
-    "line_items[0][price_data][currency]": "chf",
-    // Always CHF. With Adaptive Pricing (on in the Stripe account) a visitor
-    // that Stripe places outside Switzerland first sees EUR and no TWINT,
-    // while the page says "CHF 500, mit Karte oder TWINT".
-    "adaptive_pricing[enabled]": "false",
-    "line_items[0][price_data][unit_amount]": String(KI_WORKSHOP.amountRappen),
-    "line_items[0][price_data][product_data][name]": `Workshop «${KI_WORKSHOP.title}», ${KI_WORKSHOP.dateLabel}`,
-    customer_email: registration.email,
-    client_reference_id: registrationId,
-    locale: "de",
-    expires_at: String(Math.floor(nowMs / 1000) + CHECKOUT_MINUTES * 60),
-    success_url: `${KI_WORKSHOP.pageUrl}?anmeldung=bezahlt#anmelden`,
-    cancel_url: `${KI_WORKSHOP.pageUrl}?anmeldung=abgebrochen#anmelden`,
-  });
-  methods.forEach((method, index) => form.set(`payment_method_types[${index}]`, method));
-  for (const [key, value] of Object.entries(metadata)) {
-    form.set(`metadata[${key}]`, value);
-    form.set(`payment_intent_data[metadata][${key}]`, value);
-  }
-  return form;
+export const paymentLinkFor = (registrationId: string, email: string): string => {
+  const query = new URLSearchParams({ client_reference_id: registrationId, prefilled_email: email, locale: "de" });
+  return `${KI_WORKSHOP.paymentLinkUrl}?${query.toString()}`;
 };
 
+const REGISTRATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
- * True when Stripe refused the session because of TWINT, as on 5 December
- * 2026 while Stripe reviewed TWINT ("The payment method type provided: twint
- * is invalid"). Then the sign-up asks again with card only, instead of failing
- * for everybody.
+ * What a completed Checkout Session in the workshop's Stripe account is:
+ * - "other": not from the workshop's Payment Link (another sale): ignore it.
+ * - "orphan": from the link, but without a sign-up id (somebody used the bare
+ *   link): the team must look at it.
+ * - "registration": the sign-up with this id paid.
  */
-export const stripeRefusedTwint = (status: number, body: unknown): boolean => {
-  if (status !== 400 || typeof body !== "object" || body === null) return false;
-  const error = (body as { error?: { param?: unknown; message?: unknown } }).error;
-  const param = typeof error?.param === "string" ? error.param : "";
-  const message = typeof error?.message === "string" ? error.message : "";
-  return param.startsWith("payment_method_types") || /\btwint\b/i.test(message);
+export type WorkshopSessionTarget =
+  | { readonly kind: "other" }
+  | { readonly kind: "orphan" }
+  | { readonly kind: "registration"; readonly id: string };
+
+export const workshopSessionTarget = (session: {
+  readonly payment_link?: unknown;
+  readonly client_reference_id?: unknown;
+}): WorkshopSessionTarget => {
+  if (session.payment_link !== KI_WORKSHOP.paymentLinkId) return { kind: "other" };
+  const id = session.client_reference_id;
+  return typeof id === "string" && REGISTRATION_ID.test(id) ? { kind: "registration", id } : { kind: "orphan" };
 };
 
 /** The same shape as MailgunConfig in mailgun.ts, without importing it here. */
@@ -238,24 +218,19 @@ export interface WorkshopMailConfig {
 }
 
 /**
- * The workshop's own sender, e.g. "LetPeopleWork <workshop@letpeople.work>",
- * sent through the Mailgun domain mail.letpeople.work (a subdomain keeps the
- * sending reputation apart from the letpeople.work mailboxes; with relaxed
- * DMARC alignment it covers the From address on letpeople.work). Same Mailgun
- * account (key and region) as the rest, own domain and sender. Null when it is
- * missing, or when it is the Lighthouse domain or sender (by name, or the same
- * as MAILGUN_DOMAIN or MAILGUN_FROM): then the workshop takes no sign-ups.
+ * The site's Mailgun settings, the same as every other mail of the site, with
+ * the workshop's own sender KI_WORKSHOP.mailFrom instead of MAILGUN_FROM.
+ * Mailgun signs with the site's sending domain, a subdomain of letpeople.work,
+ * which DMARC with relaxed alignment (the default) accepts for a sender on
+ * letpeople.work. Null while a setting is missing: then the workshop takes no
+ * sign-ups.
  */
 export const readWorkshopMailConfig = (env: (key: string) => string | undefined): WorkshopMailConfig | null => {
   const apiKey = env("MAILGUN_API_KEY");
   const apiBase = env("MAILGUN_API_BASE");
-  const domain = env("WORKSHOP_MAILGUN_DOMAIN");
-  const from = env("WORKSHOP_MAIL_FROM");
-  if (!apiKey || !apiBase || !domain || !from) return null;
-  if (/lighthouse/i.test(domain) || /lighthouse/i.test(from)) return null;
-  const same = (a: string, b: string | undefined) => !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
-  if (same(domain, env("MAILGUN_DOMAIN")) || same(from, env("MAILGUN_FROM"))) return null;
-  return { apiKey, apiBase, domain, from };
+  const domain = env("MAILGUN_DOMAIN");
+  if (!apiKey || !apiBase || !domain) return null;
+  return { apiKey, apiBase, domain, from: KI_WORKSHOP.mailFrom };
 };
 
 const ALLOWED_ORIGINS = [/^https:\/\/(www\.)?letpeople\.work$/, /^http:\/\/localhost:\d+$/];
@@ -419,6 +394,29 @@ export const renderOrphanPaymentNotice = (sessionId: string, stripeAccount: stri
   ];
   return {
     subject: "KI-Workshop: Zahlung ohne passende Anmeldung",
+    text: paragraphs.join("\n\n"),
+    html: paragraphsToHtml(paragraphs),
+  };
+};
+
+/**
+ * To the team inbox: another payment for a sign-up that is already paid. A
+ * Payment Link with the same sign-up id can be paid more than once, for
+ * example from two browser tabs.
+ */
+export const renderSecondPaymentNotice = (
+  registration: Contact,
+  paidSessionId: string | null,
+  newSessionId: string,
+): Email => {
+  const paragraphs = [
+    "Für diese Anmeldung kam eine weitere Zahlung. Der Platz war schon bezahlt.",
+    contactLines(registration),
+    `Erste Zahlung, Stripe Checkout Session: ${paidSessionId ?? "keine (von Hand auf paid gesetzt)"}\nWeitere Zahlung, Stripe Checkout Session: ${newSessionId}`,
+    `Bitte die weitere Zahlung in Stripe zurückerstatten (Konto ${KI_WORKSHOP.stripeAccount}). Die Person bekam keine zweite Bestätigung.`,
+  ];
+  return {
+    subject: `DOPPELT BEZAHLT: KI-Workshop, ${registration.name}`,
     text: paragraphs.join("\n\n"),
     html: paragraphsToHtml(paragraphs),
   };

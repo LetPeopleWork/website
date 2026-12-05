@@ -25,6 +25,9 @@ const clientAnswering = (answer: { data?: unknown; error?: unknown }) => {
 describe("isStripeCheckoutUrl", () => {
   it.each([
     ["https://checkout.stripe.com/c/pay/cs_live_abc", true],
+    ["https://buy.stripe.com/9B614g8Y95g0diO8RjgIo00?client_reference_id=r1", true],
+    ["http://buy.stripe.com/9B614g8Y95g0diO8RjgIo00", false],
+    ["https://buy.stripe.com.evil.example/x", false],
     ["http://checkout.stripe.com/c/pay/cs_live_abc", false],
     ["https://checkout.stripe.com.evil.example/pay", false],
     ["https://evil.example/?https://checkout.stripe.com", false],

@@ -21,11 +21,12 @@ export const WORKSHOP = {
 
 /**
  * The sign-up form on the page. Keep it off until these are done: migrations
- * 0009 and 0010 are applied; the Stripe account "Consulting & Workshops" has the key
- * and the webhook to workshop-webhook; the sender on letpeople.work is set up
- * in Mailgun; one real payment and one invoice request went through. Before
- * that, /ki-sinnvoll-nutzen/?vorschau=anmeldung shows the form anyway, for
- * those tests.
+ * 0009 and 0010 are applied (done 5 Dec 2026); the Payment Link and the webhook
+ * to workshop-webhook exist in the Stripe account "Consulting & Workshops"
+ * (done); the webhook's signing secret is in Supabase as
+ * STRIPE_WORKSHOP_WEBHOOK_SECRET; one real payment and one invoice request
+ * went through. Before that, /ki-sinnvoll-nutzen/?vorschau=anmeldung shows the
+ * form anyway, for those tests.
  */
 export const REGISTRATION_OPEN = false;
 

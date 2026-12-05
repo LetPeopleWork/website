@@ -1,18 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
-  CARD_ONLY,
   KI_WORKSHOP,
   MAX_BODY_BYTES,
-  checkoutSessionForm,
+  paymentLinkFor,
   readWorkshopMailConfig,
   renderInvoiceRequestNotice,
-  stripeRefusedTwint,
+  workshopSessionTarget,
   clientFingerprint,
   corsHeadersFor,
   escapeHtml,
   parseRegistration,
   renderConfirmationFailedNotice,
   renderOrphanPaymentNotice,
+  renderSecondPaymentNotice,
   renderParticipantConfirmation,
   renderTeamNotice,
   routeCheckoutSession,
@@ -122,64 +122,47 @@ describe("routeCheckoutSession", () => {
   });
 });
 
-describe("checkoutSessionForm", () => {
-  const registration = { name: "Anna Muster", email: "anna@example.ch", company: null, note: null };
-  const now = Date.UTC(2026, 11, 10, 9, 0, 0);
-  const form = checkoutSessionForm(registration, "reg-123", now);
+describe("paymentLinkFor", () => {
+  const id = "3f2b8c1e-5a4d-4e6f-9a7b-1c2d3e4f5a6b";
 
-  it("charges CHF 500 once, by card or TWINT and nothing else", () => {
-    expect(form.get("mode")).toBe("payment");
-    expect(form.get("payment_method_types[0]")).toBe("card");
-    expect(form.get("payment_method_types[1]")).toBe("twint");
-    expect(form.has("payment_method_types[2]")).toBe(false);
-    expect(form.get("line_items[0][price_data][currency]")).toBe("chf");
-    expect(form.get("adaptive_pricing[enabled]")).toBe("false");
-    expect(form.get("line_items[0][price_data][unit_amount]")).toBe("50000");
-    expect(form.get("line_items[0][quantity]")).toBe("1");
+  it("opens the workshop's own Payment Link with the sign-up's id, the email and German", () => {
+    const url = new URL(paymentLinkFor(id, "anna@example.ch"));
+    expect(`${url.origin}${url.pathname}`).toBe(KI_WORKSHOP.paymentLinkUrl);
+    expect(url.protocol).toBe("https:");
+    expect(url.hostname).toBe("buy.stripe.com");
+    expect(url.searchParams.get("client_reference_id")).toBe(id);
+    expect(url.searchParams.get("prefilled_email")).toBe("anna@example.ch");
+    expect(url.searchParams.get("locale")).toBe("de");
   });
 
-  it("marks the session as a workshop sign-up and never carries the license keys", () => {
-    expect(form.get("metadata[kind]")).toBe("ki-workshop");
-    expect(form.get("metadata[registration_id]")).toBe("reg-123");
-    expect(form.get("client_reference_id")).toBe("reg-123");
-    expect([...form.keys()].some((key) => /customer_name|metadata\[customer_email\]/.test(key))).toBe(false);
-  });
-
-  it("returns to our own page, never to an address the request named", () => {
-    expect(form.get("success_url")).toBe(`${KI_WORKSHOP.pageUrl}?anmeldung=bezahlt#anmelden`);
-    expect(form.get("cancel_url")).toBe(`${KI_WORKSHOP.pageUrl}?anmeldung=abgebrochen#anmelden`);
-  });
-
-  it("offers card only when asked to, for the case that Stripe refuses TWINT", () => {
-    const cardOnly = checkoutSessionForm(registration, "reg-123", now, CARD_ONLY);
-    expect(cardOnly.get("payment_method_types[0]")).toBe("card");
-    expect(cardOnly.has("payment_method_types[1]")).toBe(false);
-    expect(cardOnly.get("line_items[0][price_data][unit_amount]")).toBe("50000");
-  });
-
-  // Stripe refuses less than 30 minutes from its own clock; 35 leaves room for drift.
-  it("closes the session after 35 minutes", () => {
-    expect(Number(form.get("expires_at"))).toBe(now / 1000 + 35 * 60);
+  it("encodes the email, so that it cannot add or change a parameter", () => {
+    const url = new URL(paymentLinkFor(id, "a+b&locale=en@example.ch"));
+    expect(url.searchParams.get("prefilled_email")).toBe("a+b&locale=en@example.ch");
+    expect(url.searchParams.getAll("locale")).toEqual(["de"]);
+    expect(url.searchParams.getAll("client_reference_id")).toEqual([id]);
   });
 });
 
-describe("stripeRefusedTwint", () => {
-  it("recognises Stripe's answer while TWINT is not available (5 December 2026)", () => {
-    const answer = {
-      error: {
-        message: "The payment method type provided: twint is invalid. Please ensure the provided type is activated in your dashboard.",
-        param: "payment_method_types",
-        type: "invalid_request_error",
-      },
-    };
-    expect(stripeRefusedTwint(400, answer)).toBe(true);
-    expect(stripeRefusedTwint(400, { error: { message: "twint is invalid" } })).toBe(true);
+describe("workshopSessionTarget", () => {
+  const id = "3f2b8c1e-5a4d-4e6f-9a7b-1c2d3e4f5a6b";
+  const link = KI_WORKSHOP.paymentLinkId;
+
+  it("finds the sign-up of a payment through the workshop's link", () => {
+    expect(workshopSessionTarget({ payment_link: link, client_reference_id: id })).toEqual({ kind: "registration", id });
   });
 
-  it("does not retry for other errors", () => {
-    expect(stripeRefusedTwint(400, { error: { param: "customer_email", message: "Invalid email" } })).toBe(false);
-    expect(stripeRefusedTwint(401, { error: { message: "twint" } })).toBe(false);
-    expect(stripeRefusedTwint(400, null)).toBe(false);
+  it("ignores sessions from another link or without a link", () => {
+    expect(workshopSessionTarget({ payment_link: "plink_other", client_reference_id: id })).toEqual({ kind: "other" });
+    expect(workshopSessionTarget({ payment_link: null, client_reference_id: id })).toEqual({ kind: "other" });
+    expect(workshopSessionTarget({ client_reference_id: id })).toEqual({ kind: "other" });
+  });
+
+  it("gives the team a payment through the link that names no sign-up it knows", () => {
+    expect(workshopSessionTarget({ payment_link: link })).toEqual({ kind: "orphan" });
+    expect(workshopSessionTarget({ payment_link: link, client_reference_id: null })).toEqual({ kind: "orphan" });
+    expect(workshopSessionTarget({ payment_link: link, client_reference_id: "reg-123" })).toEqual({ kind: "orphan" });
+    expect(workshopSessionTarget({ payment_link: link, client_reference_id: `${id}x` })).toEqual({ kind: "orphan" });
+    expect(workshopSessionTarget({ payment_link: link, client_reference_id: 42 })).toEqual({ kind: "orphan" });
   });
 });
 
@@ -188,36 +171,30 @@ describe("readWorkshopMailConfig", () => {
   const complete = {
     MAILGUN_API_KEY: "key",
     MAILGUN_API_BASE: "https://api.eu.mailgun.net",
-    WORKSHOP_MAILGUN_DOMAIN: "mail.letpeople.work",
-    WORKSHOP_MAIL_FROM: "LetPeopleWork <workshop@letpeople.work>",
     MAILGUN_DOMAIN: "lighthouse.letpeople.work",
+    MAILGUN_FROM: "Lighthouse <no-reply@lighthouse.letpeople.work>",
   };
 
-  it("uses the workshop's own domain and sender, not the Lighthouse ones", () => {
+  it("sends through the site's Mailgun domain, from the workshop's own address", () => {
     expect(readWorkshopMailConfig(env(complete))).toEqual({
       apiKey: "key",
       apiBase: "https://api.eu.mailgun.net",
-      domain: "mail.letpeople.work",
+      domain: "lighthouse.letpeople.work",
       from: "LetPeopleWork <workshop@letpeople.work>",
     });
   });
 
-  it("refuses to send from the Lighthouse domain, and needs every setting", () => {
-    expect(readWorkshopMailConfig(env({ ...complete, WORKSHOP_MAILGUN_DOMAIN: "lighthouse.letpeople.work" }))).toBeNull();
-    expect(
-      readWorkshopMailConfig(env({ ...complete, WORKSHOP_MAIL_FROM: "no-reply@lighthouse.letpeople.work" })),
-    ).toBeNull();
-    const { WORKSHOP_MAIL_FROM: _from, ...noSender } = complete;
-    expect(readWorkshopMailConfig(env(noSender))).toBeNull();
+  it("never shows the Lighthouse sender to a participant", () => {
+    const config = readWorkshopMailConfig(env(complete));
+    expect(config?.from).toBe(KI_WORKSHOP.mailFrom);
+    expect(config?.from.toLowerCase()).not.toContain("lighthouse");
   });
 
-  it("refuses the Lighthouse domain or sender even under another name", () => {
-    const lighthouse = { ...complete, MAILGUN_DOMAIN: "mg.letpeople.work", MAILGUN_FROM: "LetPeopleWork <hello@letpeople.work>" };
-    expect(readWorkshopMailConfig(env(lighthouse))).not.toBeNull();
-    expect(readWorkshopMailConfig(env({ ...lighthouse, WORKSHOP_MAILGUN_DOMAIN: "MG.letpeople.work " }))).toBeNull();
-    expect(
-      readWorkshopMailConfig(env({ ...lighthouse, WORKSHOP_MAIL_FROM: "LetPeopleWork <hello@letpeople.work>" })),
-    ).toBeNull();
+  it("needs every setting", () => {
+    for (const key of ["MAILGUN_API_KEY", "MAILGUN_API_BASE", "MAILGUN_DOMAIN"] as const) {
+      const { [key]: _gone, ...rest } = complete;
+      expect(readWorkshopMailConfig(env(rest))).toBeNull();
+    }
   });
 });
 
@@ -352,6 +329,17 @@ describe("emails", () => {
     expect(mail.text).toContain("cs_test_1");
     expect(mail.text).toContain("Stripe-Konto: Consulting & Workshops");
     expect(renderOrphanPaymentNotice("cs_test_1", "Lighthouse").text).toContain("Stripe-Konto: Lighthouse");
+  });
+
+  it("tells the team to refund when the same sign-up paid again, with both sessions", () => {
+    const person = { name: "<b>Anna</b>", email: "anna@example.ch", company: null, note: null };
+    const mail = renderSecondPaymentNotice(person, "cs_first", "cs_second");
+    expect(mail.subject).toBe("DOPPELT BEZAHLT: KI-Workshop, <b>Anna</b>");
+    expect(mail.text).toContain("Erste Zahlung, Stripe Checkout Session: cs_first");
+    expect(mail.text).toContain("Weitere Zahlung, Stripe Checkout Session: cs_second");
+    expect(mail.text).toContain("zurückerstatten (Konto Consulting & Workshops)");
+    expect(mail.html).toContain("&lt;b&gt;Anna&lt;/b&gt;");
+    expect(renderSecondPaymentNotice(person, null, "cs_second").text).toContain("von Hand auf paid gesetzt");
   });
 
   it("tells the team to write by hand when the confirmation never went out", () => {

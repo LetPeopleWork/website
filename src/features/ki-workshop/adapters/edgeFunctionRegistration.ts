@@ -3,12 +3,15 @@ import type { RegistrationInput, RegistrationResult, WorkshopRegistration } from
 
 const REGISTER_FUNCTION = "register-workshop";
 
-/** Only ever send people on to Stripe's own checkout pages. */
+/** Stripe's own payment pages: Payment Links (buy.) and Checkout Sessions (checkout.). */
+const STRIPE_PAYMENT_HOSTS = new Set(["buy.stripe.com", "checkout.stripe.com"]);
+
+/** Only ever send people on to Stripe's own payment pages. */
 export const isStripeCheckoutUrl = (url: unknown): url is string => {
   if (typeof url !== "string") return false;
   try {
     const parsed = new URL(url);
-    return parsed.protocol === "https:" && parsed.hostname === "checkout.stripe.com";
+    return parsed.protocol === "https:" && STRIPE_PAYMENT_HOSTS.has(parsed.hostname);
   } catch {
     return false;
   }

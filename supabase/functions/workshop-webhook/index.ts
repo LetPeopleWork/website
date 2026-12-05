@@ -5,13 +5,14 @@ import { sendViaMailgun } from "../../_shared/mailgun.ts";
 import {
   type Email,
   KI_WORKSHOP,
-  WORKSHOP_SESSION_KIND,
   type WorkshopMailConfig,
   readWorkshopMailConfig,
   renderConfirmationFailedNotice,
   renderOrphanPaymentNotice,
   renderParticipantConfirmation,
+  renderSecondPaymentNotice,
   renderTeamNotice,
+  workshopSessionTarget,
 } from "../../_shared/kiWorkshop.ts";
 
 // Stripe webhook of the workshop «KI sinnvoll nutzen», on the workshop's own
@@ -22,9 +23,10 @@ import {
 //
 // Safety, keep it when editing:
 // - Only events with a valid Stripe signature for STRIPE_WORKSHOP_WEBHOOK_SECRET.
-// - Only Checkout Sessions with metadata kind "ki-workshop"; anything else is
-//   acknowledged and ignored.
+// - Only Checkout Sessions of the workshop's Payment Link
+//   (workshopSessionTarget); anything else is acknowledged and ignored.
 // - Answers and logs carry no personal data and no upstream error text.
+// - No Stripe API key: the signature check needs only the signing secret.
 
 const json = (body: Record<string, unknown>, status: number) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -47,7 +49,7 @@ const tellTeam = async (mail: WorkshopMailConfig, email: Email, what: string, re
 // retries and tells the team to write by hand.
 const CONFIRMATION_RETRY_HOURS = 6;
 
-const WORKSHOP_COLUMNS = "workshop, name, email, company, note, status, paid_at, confirmation_sent_at";
+const WORKSHOP_COLUMNS = "workshop, name, email, company, note, status, paid_at, confirmation_sent_at, stripe_session_id";
 
 interface WorkshopRow {
   workshop: string;
@@ -58,6 +60,7 @@ interface WorkshopRow {
   status: string;
   paid_at: string | null;
   confirmation_sent_at: string | null;
+  stripe_session_id: string | null;
 }
 
 /**
@@ -96,14 +99,13 @@ const confirmToParticipant = async (mail: WorkshopMailConfig, row: WorkshopRow):
   }
 };
 
-const handleWorkshopPayment = async (session: Stripe.Checkout.Session, mail: WorkshopMailConfig): Promise<Response> => {
+const handleWorkshopPayment = async (
+  session: Stripe.Checkout.Session,
+  registrationId: string,
+  mail: WorkshopMailConfig,
+): Promise<Response> => {
   if (session.payment_status !== "paid") {
     console.log("workshop-webhook: session completed, payment not confirmed yet");
-    return received();
-  }
-  const registrationId = session.metadata?.registration_id;
-  if (!registrationId) {
-    console.error("workshop-webhook: session without registration id", session.id);
     return received();
   }
 
@@ -148,6 +150,17 @@ const handleWorkshopPayment = async (session: Stripe.Checkout.Session, mail: Wor
       await tellTeam(mail, renderOrphanPaymentNotice(session.id), "orphan payment notice");
       return received();
     }
+    if (existing.stripe_session_id !== session.id) {
+      // The same link paid again: the seat stays as it is, the team refunds.
+      console.error("workshop-webhook: another payment for a paid sign-up", session.id);
+      await tellTeam(
+        mail,
+        renderSecondPaymentNotice(existing, existing.stripe_session_id, session.id),
+        "second payment notice",
+        existing.email,
+      );
+      return received();
+    }
     if (existing.confirmation_sent_at) return received(); // Stripe sent the event twice.
     row = existing; // Paid, but the confirmation has not gone out yet: try again.
   }
@@ -176,9 +189,8 @@ serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method" }, 405);
 
   const webhookSecret = Deno.env.get("STRIPE_WORKSHOP_WEBHOOK_SECRET");
-  const stripeKey = Deno.env.get("STRIPE_WORKSHOP_SECRET_KEY");
   const mail = readWorkshopMailConfig((key) => Deno.env.get(key));
-  if (!webhookSecret || !stripeKey || !mail) {
+  if (!webhookSecret || !mail) {
     // 5xx: Stripe keeps the event and sends it again once this is set up.
     console.error("workshop-webhook: not configured");
     return retryLater("not configured");
@@ -190,8 +202,9 @@ serve(async (req) => {
 
   let event: Stripe.Event;
   try {
-    // Only the signature check runs here; the key is never used for a call.
-    const stripe = new Stripe(stripeKey, { apiVersion: "2023-10-16" });
+    // Only the signature check runs here. The library wants a key to start;
+    // it is never used, because this function makes no call to Stripe.
+    const stripe = new Stripe("no-api-calls", { apiVersion: "2023-10-16" });
     event = await stripe.webhooks.constructEventAsync(body, signature, webhookSecret);
   } catch {
     console.error("workshop-webhook: signature check failed");
@@ -202,12 +215,21 @@ serve(async (req) => {
     return received();
   }
   const session = event.data.object as Stripe.Checkout.Session;
-  if (session.metadata?.kind !== WORKSHOP_SESSION_KIND) {
+  const target = workshopSessionTarget(session);
+  if (target.kind === "other") {
     console.log("workshop-webhook: not a workshop session, ignored");
     return received();
   }
+  if (target.kind === "orphan") {
+    // Paid through the bare link, without the form: no seat to mark.
+    console.error("workshop-webhook: workshop payment without a sign-up id", session.id);
+    if (session.payment_status === "paid") {
+      await tellTeam(mail, renderOrphanPaymentNotice(session.id), "orphan payment notice");
+    }
+    return received();
+  }
   try {
-    return await handleWorkshopPayment(session, mail);
+    return await handleWorkshopPayment(session, target.id, mail);
   } catch (error) {
     console.error("workshop-webhook failed:", (error as Error).message);
     return retryLater("failed");
