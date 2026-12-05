@@ -48,7 +48,7 @@ describe("the year-end budget bar", () => {
     expect(screen.queryByTestId("budget-bar")).not.toBeInTheDocument();
   });
 
-  it.each(["/budget", "/survey", "/admin/dashboard"])("stays off %s", (path) => {
+  it.each(["/budget", "/survey", "/admin/dashboard", "/ki-sinnvoll-nutzen"])("stays off %s", (path) => {
     renderBar(path);
     expect(screen.queryByTestId("budget-bar")).not.toBeInTheDocument();
   });

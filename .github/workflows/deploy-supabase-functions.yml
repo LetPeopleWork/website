@@ -5,6 +5,8 @@ on:
     branches: ['main']
     paths:
       - 'supabase/functions/**'
+      # The functions import from here (price, date, seats of the workshop).
+      - 'supabase/_shared/**'
   
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:

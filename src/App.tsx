@@ -18,6 +18,7 @@ const AdminAssessment = lazy(() => import("./pages/AdminAssessment"));
 const SurveyRoute = lazy(() => import("./pages/SurveyRoute"));
 const SizingPoker = lazy(() => import("./pages/SizingPoker"));
 const Budget = lazy(() => import("./pages/Budget"));
+const KiWorkshop = lazy(() => import("./pages/KiWorkshop"));
 
 const queryClient = new QueryClient();
 
@@ -52,6 +53,8 @@ const App = () => (
               <Route path="/survey" element={<SurveyRoute />} />
               <Route path="/sizing-poker" element={<SizingPoker />} />
               <Route path="/budget" element={<Budget />} />
+              {/* Unlisted, German, reachable by link only. */}
+              <Route path="/ki-sinnvoll-nutzen" element={<KiWorkshop />} />
               {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
               <Route path="*" element={<NotFound />} />
             </Routes>

@@ -13,7 +13,8 @@ import { trackEvent } from "@/lib/plausible";
 // It hides itself after the season (features/budget/season.ts), on the budget
 // page itself, and on the tool pages that have no navigation.
 const DISMISS_KEY = "lpw-budget-bar-dismissed";
-const HIDDEN_ON = [BUDGET_PATH, "/survey", "/admin"];
+// The German workshop page gets no English campaign bar.
+const HIDDEN_ON = [BUDGET_PATH, "/survey", "/admin", "/ki-sinnvoll-nutzen"];
 
 const wasDismissed = (): boolean => {
   try {

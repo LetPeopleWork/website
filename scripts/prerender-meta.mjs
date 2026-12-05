@@ -111,7 +111,7 @@ const escapeAttr = (s) =>
 const swapNoscript = (html, content) =>
   html.replace(/<noscript>[\s\S]*?<\/noscript>/, () => `<noscript>${content}</noscript>`);
 
-function applyMeta(html, { title, description, url, image, imageAlt, noindex, noscript }) {
+function applyMeta(html, { title, description, url, image, imageAlt, noindex, noscript, lang }) {
   const t = escapeAttr(title);
   const d = escapeAttr(description);
   const swaps = [
@@ -135,6 +135,13 @@ function applyMeta(html, { title, description, url, image, imageAlt, noindex, no
     swaps.push(
       [/(<meta property="og:image" content=")[\s\S]*?(")/, `$1${image}$2`],
       [/(<meta name="twitter:image" content=")[\s\S]*?(")/, `$1${image}$2`],
+    );
+  }
+  // A page in another language than the site (the German workshop page).
+  if (lang === "de") {
+    swaps.push(
+      [/<html lang="en">/, '<html lang="de">'],
+      [/(<meta name="language" content=")English(")/, "$1German$2"],
     );
   }
   if (imageAlt) {
@@ -217,6 +224,24 @@ if (budgetSeasonOpenAt(new Date())) {
 } else {
   fallbackRoutes.push({ path: "budget", title: "Lighthouse | LetPeopleWork" });
 }
+// The workshop «KI sinnvoll nutzen» (src/pages/KiWorkshop.tsx). German and
+// unlisted: noindex, not in the sitemap, llms.txt, navigation or footer.
+seoRoutes.push({
+  path: "ki-sinnvoll-nutzen",
+  noindex: true,
+  lang: "de",
+  title: "KI sinnvoll nutzen: Workshop ohne IT-Vorkenntnisse | LetPeopleWork",
+  description: `Workshop mit anschliessender Begleitung: Du setzt KI für deine eigene Arbeit ein, ganz ohne IT-Vorkenntnisse. Vorgespräch, ein halber Tag vor Ort am 5. Februar 2027 in Zürich, danach zwei virtuelle Deep Dives. Findet garantiert statt. ${prices.kiWorkshopPerPerson} pro Person.`,
+  image: `${SITE}/og/ki-sinnvoll-nutzen.jpg`,
+  imageAlt: "KI sinnvoll nutzen. Mehr Zeit. Neue Möglichkeiten. Ein Workshop von LetPeopleWork.",
+  noscript: `
+      <h1>KI sinnvoll nutzen.</h1>
+      <p>Mehr Zeit. Neue Möglichkeiten. Ganz ohne IT-Vorkenntnisse. Ein Workshop mit anschliessender Begleitung von Peter Zylka-Greger und Benjamin Huser-Berta.</p>
+      <p>Du setzt KI für deine eigene Arbeit ein. Wenn du E-Mails schreibst und Excel öffnest, bist du bereit. Und wenn du denkst, du kannst das nicht: Genau dafür ist der Workshop gemacht.</p>
+      <p>So läuft es: ein Vorgespräch, dann ein halber Tag vor Ort am Freitag, 5. Februar 2027, von 09:00 bis 13:00 Uhr in der Flex Kalkbreite, Kalkbreitestrasse 6, 8003 Zürich, danach zwei virtuelle Deep Dives von je 60 bis 90 Minuten.</p>
+      <p>Erste Durchführung: ${prices.kiWorkshopPerPerson} pro Person, 10 Plätze. Findet garantiert statt. Fragen? Schreib uns an training@letpeople.work.</p>
+    `,
+});
 const bodies = {
   lighthouse: lighthouseBody(faqs, prices),
 };
