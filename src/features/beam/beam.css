@@ -1,0 +1,661 @@
+/* The "beam" design of the B pages (home, Lighthouse, AI). Loaded only with those pages (lazy chunks). */
+
+/* Anton, Latin, by the Anton Project Authors, SIL Open Font License 1.1.
+   Hosted on our own domain so that no visitor data goes to a font service
+   (see public/fonts/README.txt). */
+@font-face {
+  font-family: "Anton";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/anton-latin-400.woff2") format("woff2");
+}
+
+.beam {
+  /* One design unit: 1px at a 1280 px wide window. The first screen scales with
+     it from 1024 px to 1370 px and keeps its proportions; outside that range
+     the unit is fixed. */
+  --u: clamp(0.8px, 0.078125vw, 1.07px);
+  /* Height of the slanted edge between a paper section and a night section. */
+  --slant: clamp(26px, 5.5vw, 70px);
+  /* Space between the window edge and the content. */
+  --pad: 20px;
+  background: #f4f2ea;
+  color: #0b0b0b;
+}
+@media (min-width: 640px) {
+  .beam {
+    --pad: 32px;
+  }
+}
+@media (min-width: 1024px) {
+  .beam {
+    --pad: calc(56 * var(--u));
+  }
+}
+
+.hb-display {
+  font-family: "Anton", Impact, "Haettenschweiler", "Arial Narrow Bold", sans-serif;
+  font-weight: 400;
+}
+
+/* Capitals are for the headline of the first screen, the small labels and the
+   prices. All other headings are in sentence case, as the logo is (Peter,
+   8 Dec 2026: long headings in capitals are slow to read, and with capitals
+   on every level nothing stands out). */
+.hb-hero-h1,
+.hb-caps {
+  text-transform: uppercase;
+}
+
+.hb-wrap {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 1370px;
+  padding-inline: var(--pad);
+}
+
+/* The ray of light on the forecast row. Its right edge is 20 px outside the
+   window, where the lamp is. */
+.hb-ray {
+  position: absolute;
+  top: 50%;
+  left: -240px;
+  right: calc(-20px - var(--pad) - max(0px, (100vw - 1370px) / 2));
+  height: 920px;
+  translate: 0 -50%;
+  pointer-events: none;
+}
+@media (max-width: 639px) {
+  .hb-ray {
+    scale: 0.6;
+    transform-origin: right center;
+  }
+}
+
+/* No margin here or on .hb-h2: the site's reset already sets it to 0, and a
+   margin in this file would win over the spacing classes in the code. */
+.hb-eyebrow {
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.hb-h2 {
+  font-size: clamp(40px, 5.94vw, 76px);
+}
+/* Sentence case has descenders. Anton goes 0.87 em up and 0.13 em down, so
+   at a line height of 1 a "y" touches a "t" in the next line. This rule is
+   stronger than the leading classes in the code, for every heading. */
+.beam h2.hb-display,
+.beam h3.hb-display {
+  line-height: 1.06;
+  /* No single word alone on the last line ("Free for up to 3 / teams" on a
+     phone): the lines of a heading get about the same length. */
+  text-wrap: balance;
+}
+
+/* A founder's name next to the photo. The size follows the width of the text
+   column, so that "Benjamin Huser-Berta" stays on one line on a phone and
+   does not break at its hyphen. The name is 8.7 em wide in Anton. */
+.hb-name-box {
+  container-type: inline-size;
+}
+.hb-name {
+  font-size: 24px;
+  font-size: clamp(16px, 11.2cqw, 24px);
+}
+
+/* Links and buttons: one visible focus ring on paper and on night. */
+.beam a:focus-visible,
+.beam button:focus-visible {
+  outline: 3px solid #9dc2bb;
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+/* The bar that opens a folded part keeps its own corners. */
+.beam summary:focus-visible {
+  outline: 3px solid #9dc2bb;
+  outline-offset: 3px;
+}
+
+.hb-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  text-decoration-thickness: 2px;
+}
+.hb-link:hover {
+  text-decoration-thickness: 3px;
+}
+
+.hb-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 0 28px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 17px;
+  text-decoration: none;
+  transition: transform 160ms ease-out;
+}
+.hb-pill:hover {
+  transform: translateY(-2px);
+}
+/* The smallest phones (320 px): "Try Premium free for 30 days" stays on one
+   line. */
+@media (max-width: 359.98px) {
+  .hb-pill {
+    padding: 0 20px;
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hb-pill {
+    transition: none;
+  }
+  .hb-pill:hover {
+    transform: none;
+  }
+}
+
+/* ---- First screen ------------------------------------------------------ */
+
+.hb-hero {
+  position: relative;
+  overflow: hidden;
+  background: #f4f2ea;
+}
+
+.hb-hero-h1 {
+  margin: 28px 0 0;
+  font-size: clamp(64px, 21vw, 150px);
+  line-height: 0.92;
+}
+.hb-hero-mark {
+  display: inline-block;
+  margin-top: 0.05em;
+  padding: 0 0.1em;
+  transform: rotate(-2deg);
+  background:
+    linear-gradient(98deg, rgba(234, 255, 245, 0) 70%, rgba(234, 255, 245, 0.25) 100%),
+    linear-gradient(98deg, #1f4034 0%, #2f5647 55%, #3f735f 100%);
+  color: #f4f2ea;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    -18px 26px 44px -18px rgba(23, 51, 42, 0.62);
+}
+
+.hb-hero-body {
+  position: relative;
+  padding-top: 8px;
+  padding-bottom: 28px;
+}
+.hb-hero-sub {
+  margin: 28px 0 0;
+  max-width: 500px;
+  font-size: 19px;
+  line-height: 1.5;
+  color: #1f2422;
+}
+.hb-hero-cta {
+  margin-top: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 26px;
+}
+.hb-hero-note {
+  margin: 18px 0 0;
+  max-width: 520px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #3a403d;
+}
+
+/* The picture under the text, below 1024 px. */
+.hb-hero-picture {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 760 / 820;
+  max-height: 620px;
+}
+@media (min-width: 640px) {
+  /* Never wider than the picture is at its full height. A wider box cuts the
+     fades at the top and at the foot of the picture, and a level line shows
+     there (832 to 1023 px). The light left of the box comes from the picture
+     itself: the beam ends at nothing inside the field. */
+  .hb-hero-picture {
+    aspect-ratio: 1100 / 820;
+    width: min(100%, calc(620px * 1100 / 820));
+    margin-left: auto;
+  }
+  .hb-hero-picture > svg {
+    overflow: visible;
+  }
+}
+.hb-hero-scene-wide,
+.hb-hero-grain {
+  display: none;
+}
+
+/* Home: the price line comes after the picture in the page. From 1024 px the
+   picture is not there and the line stands under the button, as before. */
+.hb-hero-home .hb-hero-body {
+  padding-bottom: 0;
+}
+.hb-hero-foot {
+  position: relative;
+  padding-bottom: 28px;
+}
+/* On a phone the first screen ended on empty paper and the lighthouse came a
+   full swipe later. Now the picture starts right under the link: its night
+   shows at the lower edge of the first screen, the lamp on a tall phone. The
+   price line stands at the foot of the picture, where the mist is paper. */
+@media (max-width: 639.98px) {
+  .hb-hero-home .hb-hero-picture {
+    margin-top: -18px;
+  }
+  .hb-hero-foot {
+    margin-top: -44px;
+  }
+  .hb-hero-foot .hb-hero-note {
+    margin-top: 0;
+  }
+}
+/* 640 to 1023 px: the line stays between the button and the picture. */
+@media (min-width: 640px) and (max-width: 1023.98px) {
+  .hb-hero-home {
+    display: flex;
+    flex-direction: column;
+  }
+  .hb-hero-foot {
+    order: 1;
+  }
+  .hb-hero-home .hb-hero-picture {
+    order: 2;
+  }
+}
+
+@media (min-width: 1024px) {
+  .hb-hero {
+    min-height: calc(860 * var(--u));
+  }
+  .hb-hero-picture {
+    display: none;
+  }
+  .hb-hero-scene-wide {
+    display: block;
+    position: absolute;
+    top: 0;
+    right: 0;
+    height: 100%;
+    aspect-ratio: 1280 / 860;
+    pointer-events: none;
+  }
+  .hb-hero-grain {
+    display: block;
+  }
+  .hb-hero-body {
+    padding-top: 0;
+    padding-bottom: calc(36 * var(--u));
+  }
+  .hb-hero-foot {
+    padding-bottom: calc(36 * var(--u));
+  }
+  .hb-hero-h1 {
+    margin-top: calc(52 * var(--u));
+    font-size: calc(164 * var(--u));
+    white-space: nowrap;
+  }
+  .hb-hero-sub {
+    margin-top: calc(49 * var(--u));
+    max-width: calc(500 * var(--u));
+    font-size: max(16px, calc(20 * var(--u)));
+  }
+  .hb-hero-cta {
+    margin-top: calc(36 * var(--u));
+  }
+  /* Kept narrow, so the line ends on clean paper and not in the soft edge of
+     the light. */
+  .hb-hero-note {
+    margin-top: calc(22 * var(--u));
+    max-width: calc(600 * var(--u));
+    font-size: max(13px, calc(14 * var(--u)));
+  }
+}
+
+/* ---- Menu -------------------------------------------------------------- */
+
+.hb-nav {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 14px;
+}
+.hb-logo {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: clamp(26px, 6vw, 34px);
+  line-height: 1;
+  text-decoration: none;
+  color: #0b0b0b;
+}
+.hb-nav-links {
+  display: none;
+  align-items: center;
+  gap: 32px;
+  font-weight: 600;
+  font-size: 16px;
+}
+.hb-nav-links a,
+.hb-nav-panel a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #0b0b0b;
+  text-decoration: none;
+}
+.hb-nav-links a:hover,
+.hb-nav-panel a:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  text-decoration-thickness: 2px;
+}
+.hb-nav-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  color: #0b0b0b;
+}
+.hb-nav-panel {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0 12px;
+  border-bottom: 1px solid rgba(11, 11, 11, 0.16);
+  font-weight: 600;
+  font-size: 17px;
+}
+@media (min-width: 640px) {
+  .hb-nav-links {
+    display: flex;
+  }
+  .hb-nav-toggle,
+  .hb-nav-panel {
+    display: none;
+  }
+}
+@media (min-width: 1024px) {
+  .hb-nav {
+    padding-top: calc(22 * var(--u));
+  }
+  .hb-logo {
+    font-size: max(28px, calc(34 * var(--u)));
+  }
+  /* From here the links stand on the night side of the light. */
+  .hb-nav-links a {
+    color: #f4f2ea;
+  }
+}
+
+/* ---- Night sections with a slanted top edge ---------------------------- */
+
+.hb-night {
+  position: relative;
+  overflow: hidden;
+  margin-top: calc(-1 * var(--slant));
+  color: #f4f2ea;
+}
+.hb-night-rise {
+  clip-path: polygon(0 var(--slant), 100% 0, 100% 100%, 0 100%);
+}
+.hb-night-fall {
+  clip-path: polygon(0 0, 100% var(--slant), 100% 100%, 0 100%);
+}
+
+/* The two founders: black-and-white photo on the logo tint. */
+.hb-face {
+  flex: none;
+  width: 112px;
+  height: 112px;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #9dc2bb;
+  box-shadow: 0 18px 30px -16px rgba(23, 51, 42, 0.65);
+}
+.hb-face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: grayscale(1) contrast(1.1);
+  mix-blend-mode: multiply;
+}
+
+/* ---- First screen of the other B pages ---------------------------------- */
+
+/* The same picture as on the home page. The headline is longer there, so it
+   is smaller; a page sets its size with --hb-h1 (in design units). Below
+   1024 px there is no picture: a little light comes in from the top right. */
+.hb-hero-page {
+  background:
+    radial-gradient(120% 70% at 100% 0%, rgba(157, 194, 187, 0.42) 0%, rgba(157, 194, 187, 0.16) 38%, rgba(157, 194, 187, 0) 70%),
+    #f4f2ea;
+}
+.hb-hero-page .hb-hero-h1 {
+  font-size: clamp(40px, 12.2vw, 92px);
+  line-height: 0.96;
+}
+.hb-hero-page .hb-hero-body {
+  padding-bottom: 44px;
+}
+.hb-hero-links {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  font-size: 15px;
+}
+@media (min-width: 1024px) {
+  /* The picture brings the light. The glow would show a step where the picture
+     ends, in a window wider than the picture. */
+  .hb-hero-page {
+    background: #f4f2ea;
+  }
+  .hb-hero-page .hb-hero-h1 {
+    margin-top: calc(44 * var(--u));
+    font-size: calc(var(--hb-h1, 100) * var(--u));
+  }
+  .hb-hero-page .hb-hero-sub {
+    margin-top: calc(34 * var(--u));
+    max-width: calc(540 * var(--u));
+  }
+  .hb-hero-page .hb-hero-cta {
+    margin-top: calc(30 * var(--u));
+  }
+  .hb-hero-page .hb-hero-body {
+    padding-bottom: calc(44 * var(--u));
+  }
+  /* Kept inside the light: its lower edge runs to the left. */
+  .hb-hero-links {
+    max-width: calc(600 * var(--u));
+  }
+}
+
+/* A screenshot of the product in its frame. */
+.hb-shot {
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid rgba(47, 86, 71, 0.22);
+  box-shadow:
+    0 34px 60px -30px rgba(23, 51, 42, 0.55),
+    0 0 0 8px rgba(157, 194, 187, 0.22);
+}
+
+/* ---- Parts of page A, shown inside a B page ------------------------------ */
+
+/* Some long parts (questions, FAQ, release notes) are the same component on
+   both pages, so their facts cannot drift apart. Inside this scope the site's
+   colour tokens become paper, black and pine, and the headings take the heavy
+   type. The rules are outside the Tailwind layers, so they win over the
+   classes in those components. */
+.beam-legacy {
+  --background: 48 31% 94%;
+  --foreground: 0 0% 4%;
+  --card: 0 0% 100%;
+  --card-foreground: 0 0% 4%;
+  --primary: 158 29% 26%;
+  --primary-foreground: 48 31% 94%;
+  --secondary: 47 25% 89%;
+  --secondary-foreground: 0 0% 4%;
+  --muted: 47 25% 89%;
+  --muted-foreground: 150 5% 24%;
+  --accent: 153 21% 89%;
+  --accent-foreground: 161 38% 15%;
+  --border: 158 12% 78%;
+  --input: 158 12% 70%;
+  --ring: 158 29% 26%;
+  --gradient-primary: linear-gradient(180deg, #3b6b59 0%, #264639 100%);
+  --gradient-hero: linear-gradient(180deg, #3b6b59 0%, #264639 100%);
+  --gradient-subtle: linear-gradient(180deg, #f4f2ea 0%, #ebe8dd 100%);
+
+  --color-background: #f4f2ea;
+  --color-foreground: #0b0b0b;
+  --color-card: #ffffff;
+  --color-card-foreground: #0b0b0b;
+  --color-primary: #2f5647;
+  --color-primary-foreground: #f4f2ea;
+  --color-primary-hover: #264639;
+  --color-secondary: #ebe8dd;
+  --color-secondary-foreground: #0b0b0b;
+  --color-muted: #ebe8dd;
+  --color-muted-foreground: #3a403d;
+  --color-accent: #dfeae5;
+  --color-accent-foreground: #17332a;
+  --color-border: #c3cdc7;
+  --color-input: #a9b8b0;
+  --color-ring: #2f5647;
+  --background-image-gradient-primary: var(--gradient-primary);
+  --background-image-gradient-hero: var(--gradient-hero);
+  --background-image-gradient-subtle: var(--gradient-subtle);
+  --radius-lg: 16px;
+  --radius-md: 12px;
+  --radius-sm: 8px;
+
+  color: #0b0b0b;
+}
+.beam-legacy h2 {
+  font-family: "Anton", Impact, "Haettenschweiler", "Arial Narrow Bold", sans-serif;
+  font-weight: 400;
+  letter-spacing: 0;
+  font-size: clamp(34px, 4.69vw, 60px);
+  line-height: 1.06;
+  text-wrap: balance;
+}
+
+/* ---- Lighthouse page B ---------------------------------------------------- */
+
+/* The download button of the first screen is the site's own component (it
+   knows the visitor's system and counts the download). The trial is the pine
+   button, as on the home page: it is the action nearest to a license, and a
+   trial gives us an address where a download gives none (Peter, 8 Dec 2026,
+   "trial first"). So the download is the second action here: an outline. */
+.hb-download > button {
+  min-height: 52px;
+  height: auto;
+  padding: 0 26px;
+  border-radius: 999px;
+  border: 2px solid #2f5647;
+  font-weight: 600;
+  font-size: 17px;
+  background: rgba(244, 242, 234, 0.55);
+  color: #1f4034;
+  box-shadow: none;
+  transition:
+    transform 160ms ease-out,
+    background-color 160ms ease-out;
+}
+.hb-download > button:hover {
+  transform: translateY(-2px);
+  background: rgba(157, 194, 187, 0.3);
+  color: #1f4034;
+}
+/* On a phone the button with the system label must fit the column. If it
+   still does not fit (360 px), the label goes to a second line. */
+.hb-download {
+  max-width: 100%;
+}
+.hb-download > button {
+  max-width: 100%;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  padding-block: 8px;
+}
+@media (max-width: 479px) {
+  .hb-download > button {
+    padding-inline: 18px;
+    font-size: 16px;
+  }
+  /* On its own line the system label needs no dividing line in front. */
+  .hb-download > button > span:last-child {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hb-download > button {
+    transition: none;
+  }
+  .hb-download > button:hover {
+    transform: none;
+  }
+}
+
+/* What teams say, on a phone: the first three quotes, and a button for the
+   rest. All of them were 4.2 screens of a phone, in front of the price. From
+   768 px the quotes stand side by side and all of them show. The grid is the
+   one of the site's own component. */
+@media (max-width: 767.98px) {
+  .hb-quotes-short .grid > :nth-child(n + 4) {
+    display: none;
+  }
+}
+
+/* The forecast picture in its frame. */
+.hb-forecast-shot img {
+  border-radius: 18px;
+  border-color: rgba(47, 86, 71, 0.22);
+  box-shadow:
+    0 34px 60px -30px rgba(23, 51, 42, 0.55),
+    0 0 0 8px rgba(157, 194, 187, 0.22);
+}
+
+/* The two download cards use the full width of the page, under the heading. */
+.hb-downloads > div {
+  max-width: none;
+}
+
+/* Parts of page A bring their own column. Inside a B page they take the
+   column of this design, so every section starts on the same line. */
+.beam-legacy section > .max-w-7xl,
+.beam-legacy section > .max-w-6xl {
+  max-width: 1370px;
+  padding-inline: var(--pad);
+}
