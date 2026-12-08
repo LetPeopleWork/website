@@ -1,4 +1,5 @@
 import { init, track } from "@plausible-analytics/tracker";
+import { homeVariantProps } from "@/lib/homeVariant";
 
 // Cookieless, EU-hosted web analytics (Plausible).
 //
@@ -48,6 +49,10 @@ try {
       // target="_blank".
       outboundLinks: false,
       fileDownloads: false,
+      // The home page A/B test: home_variant on every event of a visitor who
+      // is in the test, nothing for everyone else (src/lib/homeVariant.ts).
+      // Not personal: it says which of two page designs the browser got.
+      customProperties: () => homeVariantProps(),
       transformRequest: (payload) => ({ ...payload, u: canonicalUrl(payload.u) }),
     });
     ready = true;

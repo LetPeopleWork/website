@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { describe, it, expect } from "vitest";
@@ -8,6 +8,16 @@ const readSource = (relativePath: string) =>
   readFileSync(resolve(srcDir, relativePath), "utf-8");
 
 const lighthousePage = () => readSource("pages/Lighthouse.tsx");
+// Since December 2026 the /lighthouse page has two designs (A and B). They
+// share their facts and parts in features/lighthouse-page; B is in
+// features/lighthouse-b.
+const lighthousePageData = () => readSource("features/lighthouse-page/pageData.ts");
+const sharedAndBSources = () =>
+  ["features/lighthouse-page", "features/lighthouse-b"].flatMap((dir) =>
+    readdirSync(resolve(srcDir, dir))
+      .filter((name) => /\.tsx?$/.test(name) && !name.includes(".test."))
+      .map((name) => readSource(`${dir}/${name}`)),
+  );
 const lighthouseSection = () => readSource("components/LighthouseSection.tsx");
 const lighthouseQuestions = () => readSource("features/lighthouse-page/LighthouseQuestions.tsx");
 
@@ -55,6 +65,9 @@ describe("Lighthouse marketing screenshots are served from the jsDelivr CDN", ()
   it("no /lighthouse source bundles a product screenshot", () => {
     expect(lighthousePage()).not.toContain("@/assets/screenshots/");
     expect(lighthouseQuestions()).not.toContain("@/assets/screenshots/");
+    for (const source of sharedAndBSources()) {
+      expect(source).not.toContain("@/assets/screenshots/");
+    }
   });
 
   it("LighthouseSection.tsx serves the team detail slot via lighthouseAsset", () => {
@@ -65,11 +78,14 @@ describe("Lighthouse marketing screenshots are served from the jsDelivr CDN", ()
 });
 
 describe("non-product surfaces stay website-hosted (DDD-9 / DDD-5 exclusions)", () => {
-  it("Lighthouse.tsx keeps the OG/SEO image on the same origin, not the CDN", () => {
-    const source = lighthousePage();
-    expect(source).toContain("https://letpeople.work/lighthouse-forecast.png");
-    expect(source).not.toContain(
-      'lighthouseAsset("lighthouse-forecast.png")',
-    );
+  // The SEO data moved from Lighthouse.tsx to the page data that both designs use.
+  it("the /lighthouse page keeps the OG/SEO image on the same origin, not the CDN", () => {
+    expect(lighthousePageData()).toContain("https://letpeople.work/lighthouse-forecast.png");
+    expect(lighthousePage()).toContain("LIGHTHOUSE_SEO");
+    for (const source of [lighthousePage(), ...sharedAndBSources()]) {
+      expect(source).not.toContain(
+        'lighthouseAsset("lighthouse-forecast.png")',
+      );
+    }
   });
 });

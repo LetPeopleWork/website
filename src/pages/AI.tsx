@@ -8,28 +8,46 @@ import {
   Bot,
   Boxes,
   CalendarClock,
-  FileText,
   GitBranch,
   GraduationCap,
-  Layers,
-  LibraryBig,
-  MessageSquareText,
-  Radar,
-  Scale,
   ShieldCheck,
   Sparkles,
   Users,
 } from "lucide-react";
 import { Github } from "@/components/icons/BrandIcons";
-import workshopGraphic from "@/assets/ai/letpeopleworkshop.svg";
-import growGraphic from "@/assets/ai/letpeoplegrow.svg";
-import journeyData from "@/content/ai-journey.json";
-import { prices } from "@/lib/pricing";
+import {
+  AI_SEO,
+  ALIGN_AGENTS_LINE,
+  BLOG_OBAIA,
+  BUILDING_BLOCKS,
+  ENGINEERS_URL,
+  FLOW_STEPS,
+  FOUNDERS,
+  GUARDRAILS,
+  JOURNEY,
+  JOURNEY_URL,
+  LIGHTHOUSE_AI_HREF,
+  LIGHTHOUSE_CLIENTS_URL,
+  NEEDS,
+  PILOT_PRICE,
+  PLUGINS,
+  SESSION_URL,
+  SETUP_STEPS,
+  SETUP_URL,
+  WEEK,
+  workshopBookingUrl,
+} from "@/content/aiPage";
+import { founderPhoto } from "@/content/founderPhotos";
 import { trackEvent } from "@/lib/plausible";
 
 // The AI page: obAIa, how LetPeopleWork runs itself, offered as something we
 // help a company set up in its own environment; the open-source plugins; and
 // the workshop journey.
+//
+// Its lists, links and prices are in src/content/aiPage.ts, because the B
+// design of this page (src/features/ai-b, see src/lib/homeVariant.ts) shows the
+// same ones. A text that stands here in the markup stands there too, word for
+// word: change both.
 //
 // Every claim is grounded in the founders' blog, the "Let People Behind the
 // Scenes" Lighthouse Live session or the public plugin repositories. Rules
@@ -40,184 +58,6 @@ import { trackEvent } from "@/lib/plausible";
 // - The three lenses are marketing, social and commercial.
 // - No speed-up, savings or client results: there are none to quote.
 // - Agents prepare and propose; people decide, post, publish and book.
-
-const CONTACT_URL = "mailto:contact@letpeople.work";
-const SETUP_URL = `${CONTACT_URL}?subject=${encodeURIComponent("An obAIa setup for our company")}`;
-const BLOG_OBAIA = "https://blog.letpeople.work/p/our-obeya-lives-in-git-now-and-it";
-const SESSION_URL = "https://www.youtube.com/watch?v=9Hu0DwLBddE";
-
-// The parts of obAIa, in the order a thought travels through them.
-const BUILDING_BLOCKS = [
-  {
-    icon: FileText,
-    title: "Records, not slides",
-    text: "Decisions, cards, contacts, notes, themes and dates are plain Markdown files in a private git repository. The git history is the audit trail.",
-  },
-  {
-    icon: MessageSquareText,
-    title: "A front door for thoughts",
-    text: "You type what's on your mind. obAIa proposes where it belongs and writes it down only after you say yes.",
-  },
-  {
-    icon: Layers,
-    title: "Views computed, not maintained",
-    text: "The board, the pipeline and the trends come from the records by a script, so nobody keeps a second copy up to date.",
-  },
-  {
-    icon: Scale,
-    title: "Three lenses on every hard call",
-    text: "Marketing, social and commercial agents argue a decision side by side. What comes out is a record with its reasoning and a date to look at it again.",
-  },
-  {
-    icon: Radar,
-    title: "Agents on a schedule",
-    text: "A radar reads discussions worth answering every day and turns the best one into a card. It may add one card per run, and nothing else.",
-  },
-  {
-    icon: LibraryBig,
-    title: "Knowledge it loads",
-    text: "Product facts, offerings and messaging rules live as skills the agents read before they write, so they don't have to guess.",
-  },
-];
-
-const WEEK = [
-  {
-    when: "All week",
-    what: "Thoughts, calls and ideas go in by typing. Each one becomes a record after a yes, or nothing.",
-  },
-  {
-    when: "Every day, unattended",
-    what: "The radar looks for discussions worth joining and promotes the best one to a card.",
-  },
-  {
-    when: "When a decision is hard",
-    what: "The lens panel argues it. On whether to give a talk at a conference, marketing and commercial said no and social said yes, with conditions. We declined, and the record says why.",
-  },
-  {
-    when: "Once a week",
-    what: "The review agenda is drafted from the state of things. We decide, carry or drop each point.",
-  },
-  {
-    when: "Weeks later",
-    what: "Decisions come back on their revisit date, with what actually happened next to what we expected.",
-  },
-];
-
-const GUARDRAILS = [
-  "People make every decision, and everything that gets posted, published or booked.",
-  "Agents never commit to the repository on their own, and publishing tools are blocked for them.",
-  "A demo mode hides customer names and amounts, so obAIa can be shown without exposing anyone.",
-  "Meetings are only analysed with documented consent, and the notes stay on the machine.",
-];
-
-const SETUP_STEPS = [
-  {
-    title: "Start with one kind of record",
-    text: "Decisions are a good first one, with one agent that reads them.",
-  },
-  {
-    title: "Design day",
-    text: "Together we decide which records matter, who decides what, and which lenses your company needs. Yours won't be our marketing, social and commercial.",
-  },
-  {
-    title: "Build day",
-    text: "With Claude Code we set up the repository, its templates and checks, the front door, the computed views, the lens agents and the knowledge they load.",
-  },
-  {
-    title: "Connect and schedule",
-    text: "One or two tools your team already uses, and one unattended agent with a hard limit on what it may change.",
-  },
-  {
-    title: "The weekly habit",
-    text: "The first reviews and revisits with you, and a follow-up once it has run for a few weeks.",
-  },
-];
-
-const NEEDS = [
-  "Claude Code for everyone who works in it. The pattern itself works with other models too.",
-  "A private git repository with access control, on the git host you already use.",
-  "Each person's own logins for the tools obAIa connects to. Secrets stay out of the repository.",
-  "A decision about which data may live in the repository, and written consent before any meeting is analysed.",
-];
-
-type Plugin = {
-  name: string;
-  graphic?: string;
-  alt: string;
-  description: string;
-  agents: string;
-  practices: string;
-  repo: string;
-  install?: string[];
-};
-
-const PLUGINS: Plugin[] = [
-  {
-    name: "LetPeopleWorkShop",
-    graphic: workshopGraphic,
-    alt: "LetPeopleWorkShop plugin overview: design, prep, and learn agents for running workshops in markdown.",
-    description: "Design, prepare and learn from workshops, all in Markdown.",
-    agents: "Agents: designer, executor, feedback.",
-    practices: "Facilitation practices: Liberating Structures, Training from the BACK of the Room.",
-    repo: "https://github.com/LetPeopleWork/LetPeopleWorkShop",
-    install: [
-      "/plugin marketplace add LetPeopleWork/LetPeopleWorkShop",
-      "/plugin install let-people-workshop@letpeoplework",
-    ],
-  },
-  {
-    name: "LetPeopleGrow",
-    graphic: growGraphic,
-    alt: "LetPeopleGrow plugin overview: prep, capture, growth, and patterns agents for 1:1s.",
-    description: "Prepare for, capture and learn from 1:1s. Coaching support, never a performance dossier.",
-    agents: "Agents: prep, capture, growth, patterns.",
-    practices: "Conversation practices: GROW, SBI, NVC, career conversations.",
-    repo: "https://github.com/LetPeopleWork/LetPeopleGrow",
-  },
-  {
-    name: "LetPeopleAlign",
-    alt: "",
-    description:
-      "Turn transcribed meetings into grounded notes: owned actions, missing-action flags, follow-up drafts and how positions moved across meetings.",
-    agents: "Agents: analyze, drift, improve, prep, decisions.",
-    practices: "Consent first, local only, no network. It refuses to build a case against anyone.",
-    repo: "https://github.com/LetPeopleWork/LetPeopleAlign",
-    install: [
-      "claude plugin marketplace add LetPeopleWork/LetPeopleAlign",
-      "claude plugin install let-people-align",
-    ],
-  },
-];
-
-const FOUNDERS = [
-  {
-    name: "Peter Zylka-Greger",
-    role: "Flow, coaching, and the people side",
-    brings:
-      "Peter makes AI land with the people who run the work. Years of coaching teams means he turns the technical into something non-technical people actually adopt, so it still works after we leave.",
-  },
-  {
-    name: "Benjamin Huser-Berta",
-    role: "Engineering and the tools",
-    brings:
-      "Benjamin builds the agents, plugins, and tooling we teach. What you learn is technically real and safe to rely on, because the person teaching it is the person who writes it.",
-  },
-];
-
-const PILOT_PRICE = prices.aiWorkshopPilot;
-
-type JourneyStep = {
-  n: string;
-  kicker: string;
-  title: string;
-  loss: string;
-  change: string;
-};
-
-// One progressive AI journey. Every step is equal, all at pilot price.
-// The steps live in src/content/ai-journey.json so the build can describe
-// them in the static structured data (scripts/seo-schema.mjs).
-const JOURNEY: JourneyStep[] = journeyData;
 
 function Reveal({
   children,
@@ -278,11 +118,7 @@ const AI = () => {
 
   return (
     <div className="min-h-screen bg-background antialiased">
-      <SEO
-        title="Run your company with AI, in your own environment"
-        description="obAIa is how LetPeopleWork runs itself: decisions and work as files in git, AI agents that argue the hard calls, people who decide. We help companies set it up in their own environment."
-        keywords="obAIa, AI Obeya, AI for business, run a company with AI, Claude Code, AI agents, AI workshops, LetPeopleWorkShop, LetPeopleGrow, LetPeopleAlign, Claude Code plugins"
-      />
+      <SEO {...AI_SEO} />
       <Navigation />
 
       {/* ── Hero ── */}
@@ -352,15 +188,7 @@ const AI = () => {
           {/* How a thought travels */}
           <Reveal className="mb-12">
             <ol className="flex flex-wrap items-center gap-2 text-sm font-medium" aria-label="How a thought travels through obAIa">
-              {[
-                "You type a thought",
-                "obAIa proposes a record",
-                "You confirm",
-                "It lands in git",
-                "Agents read it",
-                "Views and the weekly review",
-                "You decide",
-              ].map((step, i, all) => (
+              {FLOW_STEPS.map((step, i, all) => (
                 <li key={step} className="flex items-center gap-2">
                   <span
                     className={`rounded-full px-3.5 py-1.5 ${
@@ -554,11 +382,11 @@ const AI = () => {
               the release still fits. Lighthouse runs inside your network as well, so the data stays there.
             </p>
             <div className="flex flex-wrap gap-x-6 gap-y-3">
-              <a href="/lighthouse#lighthouse-ai" className="group inline-flex items-center gap-2 text-sm font-semibold text-primary no-underline">
+              <a href={LIGHTHOUSE_AI_HREF} className="group inline-flex items-center gap-2 text-sm font-semibold text-primary no-underline">
                 How to connect Lighthouse
                 <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
               </a>
-              <a href="https://github.com/LetPeopleWork/lighthouse-clients" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm font-semibold text-primary no-underline">
+              <a href={LIGHTHOUSE_CLIENTS_URL} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm font-semibold text-primary no-underline">
                 <Github className="w-4 h-4" />
                 CLI and MCP servers
               </a>
@@ -625,7 +453,7 @@ const AI = () => {
                     <div className="grid aspect-video place-items-center border-b border-border bg-gradient-subtle">
                       <div className="text-center">
                         <Users className="mx-auto mb-3 h-10 w-10 text-primary/70" aria-hidden="true" />
-                        <p className="font-mono text-sm text-primary">analyze · drift · improve · prep · decisions</p>
+                        <p className="font-mono text-sm text-primary">{ALIGN_AGENTS_LINE}</p>
                       </div>
                     </div>
                   )}
@@ -682,17 +510,34 @@ const AI = () => {
           </Reveal>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {FOUNDERS.map((f, i) => (
-              <Reveal key={f.name} variant="scale" delay={i * 100}>
-                <div className="h-full rounded-2xl border border-border bg-card p-8">
-                  <div className="mb-5">
-                    <div className="text-lg font-bold text-foreground tracking-tight">{f.name}</div>
-                    <div className="text-sm font-medium text-primary">{f.role}</div>
+            {FOUNDERS.map((f, i) => {
+              // The photos of the home page (Peter, 8 Dec 2026: both designs of
+              // this page show them).
+              const photo = founderPhoto(f.name);
+              return (
+                <Reveal key={f.name} variant="scale" delay={i * 100}>
+                  <div className="h-full rounded-2xl border border-border bg-card p-8">
+                    <div className="mb-5 flex items-center gap-4">
+                      {photo && (
+                        <img
+                          src={photo.src}
+                          alt={photo.alt}
+                          width={80}
+                          height={80}
+                          loading="lazy"
+                          className="w-20 h-20 flex-none rounded-full object-cover border-2 border-primary/20"
+                        />
+                      )}
+                      <div>
+                        <div className="text-lg font-bold text-foreground tracking-tight">{f.name}</div>
+                        <div className="text-sm font-medium text-primary">{f.role}</div>
+                      </div>
+                    </div>
+                    <p className="text-base md:text-lg/7 text-muted-foreground leading-relaxed text-pretty">{f.brings}</p>
                   </div>
-                  <p className="text-base md:text-lg/7 text-muted-foreground leading-relaxed text-pretty">{f.brings}</p>
-                </div>
-              </Reveal>
-            ))}
+                </Reveal>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -736,7 +581,7 @@ const AI = () => {
                       <p className="text-base md:text-lg/7 text-foreground/80 leading-relaxed text-pretty mb-3">{step.loss}</p>
                       <p className="text-base md:text-lg/7 text-muted-foreground leading-relaxed text-pretty">{step.change}</p>
                       <a
-                        href={`${CONTACT_URL}?subject=${encodeURIComponent(`Workshop booking: ${step.title}`)}`}
+                        href={workshopBookingUrl(step.title)}
                         className="group mt-5 inline-flex items-center gap-2 text-sm font-semibold text-primary no-underline"
                       >
                         Book this workshop
@@ -756,7 +601,7 @@ const AI = () => {
               single workshop, or design the whole journey with us.
             </p>
             <a
-              href={`${CONTACT_URL}?subject=${encodeURIComponent("Design our AI journey")}`}
+              href={JOURNEY_URL}
               className="group inline-flex items-center justify-center gap-2 bg-primary text-primary-foreground font-semibold text-base px-8 py-4 rounded-full shadow-soft hover:shadow-medium hover:bg-primary-hover transition-all duration-300 ease-out-expo hover:-translate-y-0.5 no-underline"
             >
               Design your AI journey
@@ -777,7 +622,7 @@ const AI = () => {
                 </p>
               </div>
               <a
-                href={`${CONTACT_URL}?subject=${encodeURIComponent("AI for Engineers workshop interest")}`}
+                href={ENGINEERS_URL}
                 className="group inline-flex items-center gap-2 text-sm font-semibold text-primary no-underline whitespace-nowrap"
               >
                 Register interest

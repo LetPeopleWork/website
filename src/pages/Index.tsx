@@ -1,3 +1,4 @@
+import { lazy, Suspense, useState } from "react";
 import Navigation from "@/components/Navigation";
 import Hero from "@/components/Hero";
 import SizingPokerTeaser from "@/components/SizingPokerTeaser";
@@ -10,15 +11,19 @@ import ClosingOffer from "@/components/ClosingOffer";
 import BlogSection from "@/components/BlogSection";
 import SimpleFooter from "@/components/SimpleFooter";
 import SEO from "@/components/SEO";
+import { chooseHomeVariant } from "@/lib/homeVariant";
+import { HOME_SEO } from "@/lib/homeSeo";
 
-const Index = () => {
+// Home page B is another design of this page, for an A/B test. It loads only
+// for a visitor who gets it, so page A stays as light as it was. Who gets
+// which page: src/lib/homeVariant.ts.
+const HomeB = lazy(() => import("@/features/home-b/HomeB"));
+
+// Page A: the home page as it was before the test.
+const HomeA = () => {
   return (
     <div className="min-h-screen bg-background">
-      <SEO
-        title="LetPeopleWork - Lighthouse flow metrics and delivery forecasts"
-        description="Lighthouse forecasts when work will be done from what your teams have already finished in Jira, Azure DevOps, Linear or ServiceNow. It runs on your own systems and is free for up to 3 teams. Also from LetPeopleWork: Sizing Poker."
-        keywords="flow metrics, delivery forecasting, lighthouse tool, flow metrics tool, Monte Carlo forecasting, predictability, throughput, cycle time, lead time, sizing poker, right sizing, no estimates, backlog refinement"
-      />
+      <SEO {...HOME_SEO} />
       <Navigation />
       <Hero />
       <LighthouseSection />
@@ -32,6 +37,20 @@ const Index = () => {
       <SimpleFooter />
     </div>
   );
+};
+
+const Index = () => {
+  // Decided once for this visit to the page, before the first paint.
+  const [variant] = useState(() => chooseHomeVariant().variant);
+
+  if (variant === "b") {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#f4f2ea]" aria-hidden="true" />}>
+        <HomeB />
+      </Suspense>
+    );
+  }
+  return <HomeA />;
 };
 
 export default Index;

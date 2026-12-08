@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -9,10 +9,15 @@ import { HelmetProvider } from "react-helmet-async";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import BudgetBar from "./components/BudgetBar";
+import { chooseHomeVariant } from "./lib/homeVariant";
 
 // Heavier routes are code-split so they do not weigh down the homepage bundle.
 const Lighthouse = lazy(() => import("./pages/Lighthouse"));
 const AI = lazy(() => import("./pages/AI"));
+// The B design ("the beam") of those two pages, for the A/B test. Each loads
+// only for a visitor who gets it. Who gets which design: src/lib/homeVariant.ts.
+const LighthouseB = lazy(() => import("./features/lighthouse-b/LighthouseB"));
+const AiB = lazy(() => import("./features/ai-b/AiB"));
 const Assessment = lazy(() => import("./pages/Assessment"));
 const AdminAssessment = lazy(() => import("./pages/AdminAssessment"));
 const SurveyRoute = lazy(() => import("./pages/SurveyRoute"));
@@ -26,6 +31,14 @@ const RouteFallback = () => (
   <div className="min-h-screen bg-background" aria-hidden="true" />
 );
 
+// A page with two designs. The choice is made once for this visit to the page,
+// before the first paint. B waits on its own paper-coloured ground.
+const ByVariant = ({ a, b }: { a: ReactNode; b: ReactNode }) => {
+  const [variant] = useState(() => chooseHomeVariant().variant);
+  if (variant !== "b") return a;
+  return <Suspense fallback={<div className="min-h-screen bg-[#f4f2ea]" aria-hidden="true" />}>{b}</Suspense>;
+};
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <HelmetProvider>
@@ -38,8 +51,8 @@ const App = () => (
           <Suspense fallback={<RouteFallback />}>
             <Routes>
               <Route path="/" element={<Index />} />
-              <Route path="/lighthouse" element={<Lighthouse />} />
-              <Route path="/ai" element={<AI />} />
+              <Route path="/lighthouse" element={<ByVariant a={<Lighthouse />} b={<LighthouseB />} />} />
+              <Route path="/ai" element={<ByVariant a={<AI />} b={<AiB />} />} />
               <Route path="/assessment" element={<Assessment />} />
               <Route path="/admin/dashboard" element={<AdminAssessment />} />
               <Route

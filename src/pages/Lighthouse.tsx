@@ -1,466 +1,96 @@
-import {
-	ArrowRight,
-	Download,
-	Monitor,
-	Smartphone,
-	Container,
-	Copy,
-	Check,
-	Shield,
-	ChevronDown,
-	ChevronUp,
-	User,
-	Mail,
-	Building,
-	CheckCircle,
-	XCircle,
-	Info,
-	Calendar as CalendarIcon,
-	Command,
-	Terminal,
-	Laptop,
-	Server as ServerIcon,
-	Anchor,
-	ArrowUpRight,
-} from "lucide-react";
-import { useState, useEffect } from "react";
+import { ArrowRight, Check, ChevronDown, Download, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-	Collapsible,
-	CollapsibleContent,
-	CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import {
-	Dialog,
-	DialogContent,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "@/components/ui/tooltip";
-import {
-	Popover,
-	PopoverContent,
-	PopoverTrigger,
-} from "@/components/ui/popover";
-import { Calendar } from "@/components/ui/calendar";
 import Navigation from "@/components/Navigation";
-import SimpleFooter from "@/components/SimpleFooter";
 import LegalInfoDialog from "@/components/LegalInfoDialog";
 import SEO from "@/components/SEO";
 import lighthouseLogo from "@/assets/LighthouseLogo.png";
-import { supabase } from "@/integrations/supabase/client";
-import { useToast } from "@/components/ui/use-toast";
 import LighthouseTestimonials from "@/components/LighthouseTestimonials";
 import FAQSection from "@/components/FAQSection";
 import LighthouseLearnMore from "@/components/LighthouseLearnMore";
 import LighthouseWhatsNew from "@/components/LighthouseWhatsNew";
 import TrialRequestDialog from "@/features/trial/components/TrialRequestDialog";
-import { format } from "date-fns";
-import { lighthouseAsset } from "@/lib/lighthouseAsset";
-import {
-	findAssetByPattern,
-	LIGHTHOUSE_DOCKER_COMMAND,
-	LIGHTHOUSE_GITHUB_RELEASES_URL,
-	LIGHTHOUSE_HELM_COMMAND,
-	LIGHTHOUSE_HELM_DOCS_URL,
-	LIGHTHOUSE_SERVER_DOCS_URL,
-	type ReleaseAsset,
-} from "@/lib/lighthouseDownloads";
+import { LIGHTHOUSE_GITHUB_RELEASES_URL } from "@/lib/lighthouseDownloads";
 import QuickDownloadBar from "@/components/QuickDownloadBar";
 import FilmLightbox from "@/features/film/components/FilmLightbox";
-import { trackVideoPlay, VIDEOS } from "@/features/film/videos";
 import ForecastShot from "@/features/lighthouse-page/ForecastShot";
 import { CALL_LABEL, CALL_URL } from "@/lib/contact";
-import {
-	pathFromSearch,
-	questionFromSearch,
-	type QuestionTab,
-} from "@/features/paths/paths";
+import DownloadCards from "@/features/lighthouse-page/DownloadCards";
+import FeatureComparisonTable from "@/features/lighthouse-page/FeatureComparisonTable";
+import LicenseDetails from "@/features/lighthouse-page/LicenseDetails";
 import LighthouseQuestions from "@/features/lighthouse-page/LighthouseQuestions";
+import PaymentResultDialog from "@/features/lighthouse-page/PaymentResultDialog";
+import PurchaseForm from "@/features/lighthouse-page/PurchaseForm";
 import RealityCheckSection from "@/features/lighthouse-page/RealityCheckSection";
 import WhereItRuns from "@/features/lighthouse-page/WhereItRuns";
+import {
+	LIGHTHOUSE_SEO,
+	MCP_CONFIG_EXAMPLE,
+	TIERS,
+	agentSkills,
+	type BulletPart,
+} from "@/features/lighthouse-page/pageData";
+import { useLighthousePage } from "@/features/lighthouse-page/useLighthousePage";
 import { LIGHTHOUSE_FILM, isFilmAvailable } from "@/features/film/lighthouseFilm";
 import { trackDownload, trackEvent } from "@/lib/plausible";
 import { prices } from "@/lib/pricing";
 
-const WindowsIcon = ({ className }: { className?: string }) => (
-	<svg
-		viewBox="0 0 24 24"
-		className={className}
-		fill="currentColor"
-		aria-hidden="true"
-	>
-		<path d="M0 0h11.4v11.4H0ZM12.6 0H24v11.4H12.6ZM0 12.6h11.4V24H0ZM12.6 12.6H24V24H12.6Z" />
-	</svg>
-);
+// The Lighthouse page, design A. What the page does (purchase, downloads,
+// dialogs, deep links) and the facts it shows (editions, prices, feature
+// comparison, download lists) live in src/features/lighthouse-page, because
+// design B (src/features/lighthouse-b) uses the same ones.
 
-const OsIcon = ({ os, className }: { os: string; className?: string }) => {
-	switch (os) {
-		case "windows":
-			return <WindowsIcon className={className} />;
-		case "macos":
-			return <Command className={className} />;
-		case "linux":
-			return <Terminal className={className} />;
-		case "docker":
-			return <Container className={className} />;
-		case "helm":
-			return <Anchor className={className} />;
-		default:
-			return <Monitor className={className} />;
-	}
-};
-
-type DownloadEntry = {
-	os: "windows" | "macos" | "linux" | "docker" | "helm";
-	label: string;
-	tooltip: string;
-	command?: string;
-	assetPattern?: string;
-	format?: string;
-};
-
-const standaloneDownloads: DownloadEntry[] = [
-	{
-		os: "windows",
-		label: "Windows Installer (.exe)",
-		tooltip: "Recommended NSIS installer for Windows. Code signed.",
-		assetPattern: "installer.exe",
-		format: "exe",
-	},
-	{
-		os: "windows",
-		label: "Windows Installer (.msi)",
-		tooltip:
-			"MSI installer for Windows, useful for enterprise deployment. Code signed.",
-		assetPattern: "installer.msi",
-		format: "msi",
-	},
-	{
-		os: "macos",
-		label: "macOS Disk Image (.dmg)",
-		tooltip: "Standard macOS disk image. Signed and notarized by Apple.",
-		assetPattern: "osx.dmg",
-		format: "dmg",
-	},
-	{
-		os: "macos",
-		label: "macOS App Bundle (.zip)",
-		tooltip:
-			"The macOS app bundle as a zip archive. Signed and notarized by Apple.",
-		assetPattern: "osx.app.zip",
-		format: "app.zip",
-	},
-	{
-		os: "linux",
-		label: "Linux App (.AppImage)",
-		tooltip:
-			"Portable AppImage that runs on most Linux distributions without installation.",
-		assetPattern: ".appimage",
-		format: "appimage",
-	},
-];
-
-const serverDownloads: DownloadEntry[] = [
-	{
-		os: "windows",
-		label: "Windows Binaries (.zip)",
-		tooltip:
-			"Server binaries for Windows (x64). Extract and run as a background service.",
-		assetPattern: "server-win",
-		format: "server-zip",
-	},
-	{
-		os: "linux",
-		label: "Linux Binaries (.zip)",
-		tooltip:
-			"Server binaries for Linux (x64). Extract and run as a background service.",
-		assetPattern: "server-linux",
-		format: "server-zip",
-	},
-	{
-		os: "docker",
-		label: "Docker Container",
-		tooltip:
-			"Copies the docker run command to your clipboard. Runs the server edition as a container.",
-		command: LIGHTHOUSE_DOCKER_COMMAND,
-	},
-	{
-		os: "helm",
-		label: "Kubernetes (Helm Chart)",
-		tooltip:
-			"Copies the Helm quick-start to your clipboard: bundled PostgreSQL, no Ingress. Keep the generated encryption key. For production, follow the Kubernetes guide.",
-		command: LIGHTHOUSE_HELM_COMMAND,
-	},
-];
-
-// The skills ship as assets of the clients release. Set released once a
-// release carries the zip, or the download link would 404.
-const agentSkills = [
-	{
-		name: "Lighthouse",
-		description: "When and how to use the Lighthouse tools, with fallbacks, authentication, and how to read flow metrics and forecasts.",
-		zip: "lighthouse-skill.zip",
-		edition: "ai-skill",
-		released: true,
-	},
-	{
-		name: "Refinement",
-		description: "Get a Team ready for its next Refinement: whether to refine more or stop, which Work Items are worth the time, and the votes still missing.",
-		zip: "lighthouse-refinement-skill.zip",
-		edition: "ai-skill-refinement",
-		released: true,
-	},
-	{
-		name: "Daily Flow Review",
-		description: "Open the daily with what the Team should decide and discuss today: blocked work, SLE risk, WIP over its limit.",
-		zip: "lighthouse-daily-flow-review-skill.zip",
-		edition: "ai-skill-daily-flow-review",
-		released: true,
-	},
-	{
-		name: "Reports",
-		description: "Turn a saved report into a dashboard, slide or document for someone outside Lighthouse, with every number, date and word as Lighthouse shows it.",
-		zip: "lighthouse-reports-skill.zip",
-		edition: "ai-skill-reports",
-		released: true,
-	},
-];
-
-// The dialog a Stripe checkout return (?payment=success|canceled) opens with.
-function paymentResultFromSearch(search: string): {
-	show: boolean;
-	type: "success" | "canceled";
-	title: string;
-	description: string;
-} {
-	const paymentStatus = new URLSearchParams(search).get("payment");
-	if (paymentStatus === "success") {
-		return {
-			show: true,
-			type: "success",
-			title: "Upgrade Complete! 🎉",
-			description:
-				"Your payment has been processed successfully. We're preparing your premium license and will send it to your email shortly from licensing@lighthouse.letpeople.work.\n\nExpected it within the next 4 hours. Please check your inbox and spam folder.\n\nHaven't received it? No worries – just drop us a line at licensing@letpeople.work and we'll sort it out.",
-		};
-	}
-	if (paymentStatus === "canceled") {
-		return {
-			show: true,
-			type: "canceled",
-			title: "Payment Canceled",
-			description: "Your payment was canceled. You can try again anytime.",
-		};
-	}
-	return { show: false, type: "success", title: "", description: "" };
-}
+// The bullets of an edition card, in the look of this page.
+const tierBullets = (bullets: readonly (readonly BulletPart[])[]) =>
+	bullets.map((parts, index) => (
+		<li key={index} className="flex gap-2">
+			<Check className="w-4 h-4 text-primary mt-1 shrink-0" />
+			<span>
+				{parts.map((part, i) =>
+					typeof part === "string" ? (
+						part
+					) : "bold" in part ? (
+						<span key={i} className="font-semibold">{part.bold}</span>
+					) : (
+						<a key={i} href={part.href} className="text-primary underline underline-offset-2" target="_blank" rel="noopener noreferrer">{part.link}</a>
+					),
+				)}
+			</span>
+		</li>
+	));
 
 const Lighthouse = () => {
-	const [latestVersion, setLatestVersion] = useState<string>("");
-	const [releaseAssets, setReleaseAssets] = useState<ReleaseAsset[]>([]);
-	const [copiedCommand, setCopiedCommand] = useState<string | null>(null);
-	const [showLicenseDetails, setShowLicenseDetails] = useState(false);
-	// Pre-filled from URL parameters (name, email, organization, validFrom).
-	const [purchaseForm, setPurchaseForm] = useState(() => {
-		const urlParams = new URLSearchParams(window.location.search);
-		const validFrom = urlParams.get("validFrom");
-		return {
-			name: urlParams.get("name") || "",
-			email: urlParams.get("email") || "",
-			organization: urlParams.get("organization") || "",
-			validFrom: validFrom ? new Date(validFrom) : new Date(), // Default to today
-		};
-	});
-	const [isProcessingPayment, setIsProcessingPayment] = useState(false);
-	const [paymentResult, setPaymentResult] = useState<{
-		show: boolean;
-		type: "success" | "canceled";
-		title: string;
-		description: string;
-	}>(() => paymentResultFromSearch(window.location.search));
-	const [showLegalDialog, setShowLegalDialog] = useState(false);
-	const [filmOpen, setFilmOpen] = useState(false);
-	const openFilm = () => {
-		trackVideoPlay(VIDEOS.film, "lighthouse-hero");
-		setFilmOpen(true);
-	};
-	const [legalTab, setLegalTab] = useState<"terms" | "privacy">("terms");
-	// Which question tab opens first. ?question= (from Sizing Poker, for
-	// example) names it directly; a homepage chip arrives as ?for= and opens
-	// the tab that answers its situation. The page has no chip row of its own
-	// any more: right above "Which question do you get asked?" it asked the
-	// visitor to pick twice in a row.
-	const [questionTab, setQuestionTab] = useState<QuestionTab>(
-		() =>
-			questionFromSearch(window.location.search) ??
-			pathFromSearch(window.location.search)?.tab ??
-			"when",
-	);
-	// Which trial CTA opened the dialog; null = closed. Analytics only.
-	const [trialSource, setTrialSource] = useState<string | null>(null);
-	const { toast } = useToast();
-
-	// Fetch latest version from GitHub releases
-	useEffect(() => {
-		const fetchLatestVersion = async () => {
-			try {
-				const response = await fetch(
-					"https://api.github.com/repos/LetPeopleWork/Lighthouse/releases/latest",
-				);
-				const data = await response.json();
-				setLatestVersion(data.tag_name);
-				setReleaseAssets(data.assets ?? []);
-			} catch (error) {
-				console.error("Failed to fetch latest version:", error);
-				setLatestVersion("v25.7.27.1729");
-			}
-		};
-
-		fetchLatestVersion();
-	}, []);
-
-	// Stripe payment result: the dialog state comes from the URL at first
-	// render (paymentResultFromSearch); here we only track it and clear the
-	// URL parameters once the dialog shows.
-	useEffect(() => {
-		const paymentStatus = new URLSearchParams(window.location.search).get("payment");
-		if (paymentStatus !== "success" && paymentStatus !== "canceled") return;
-		trackEvent(paymentStatus === "success" ? "License purchased" : "Checkout canceled", {
-			source: "stripe-return",
-		});
-		setTimeout(() => {
-			const newUrl = window.location.pathname;
-			window.history.replaceState({}, document.title, newUrl);
-		}, 1000); // Increased delay to ensure dialog shows
-	}, []);
-
-	// Handle anchor navigation
-	useEffect(() => {
-		const hash = window.location.hash;
-		if (hash) {
-			// Small delay to ensure the page has rendered. An instant jump, not a
-			// smooth scroll: someone arriving on a deep link (a guide's download
-			// button, Sizing Poker's link to the Refinement tab) wants to be
-			// there, and a smooth scroll never runs in a tab that isn't visible
-			// yet, which left those visitors at the top of the page.
-			setTimeout(() => {
-				document.querySelector(hash)?.scrollIntoView();
-			}, 100);
-		}
-	}, []);
-
-	const copyToClipboard = async (text: string) => {
-		try {
-			// Check if clipboard API is available (requires HTTPS)
-			if (navigator.clipboard && window.isSecureContext) {
-				await navigator.clipboard.writeText(text);
-				setCopiedCommand(text);
-				setTimeout(() => setCopiedCommand(null), 2000);
-			} else {
-				// Fallback for HTTP sites
-				const textArea = document.createElement("textarea");
-				textArea.value = text;
-				textArea.style.position = "fixed";
-				textArea.style.left = "-999999px";
-				textArea.style.top = "-999999px";
-				document.body.appendChild(textArea);
-				textArea.focus();
-				textArea.select();
-
-				try {
-					document.execCommand("copy");
-					setCopiedCommand(text);
-					setTimeout(() => setCopiedCommand(null), 2000);
-				} catch (err) {
-					console.error("Fallback copy failed:", err);
-					toast({
-						title: "Copy failed",
-						description: "Please copy the command manually",
-						variant: "destructive",
-					});
-				} finally {
-					document.body.removeChild(textArea);
-				}
-			}
-		} catch (error) {
-			console.error("Failed to copy to clipboard:", error);
-			toast({
-				title: "Copy failed",
-				description: "Please copy the command manually",
-				variant: "destructive",
-			});
-		}
-	};
-
-	const handlePurchase = async () => {
-		if (
-			!purchaseForm.name ||
-			!purchaseForm.email ||
-			!purchaseForm.organization
-		) {
-			toast({
-				title: "Missing Information",
-				description:
-					"Please fill in your name, email address, and organization.",
-				variant: "destructive",
-			});
-			return;
-		}
-
-		setIsProcessingPayment(true);
-
-		try {
-			const { data, error } = await supabase.functions.invoke(
-				"create-payment",
-				{
-					body: {
-						name: purchaseForm.name,
-						email: purchaseForm.email,
-						organization: purchaseForm.organization,
-						validFrom: format(purchaseForm.validFrom, "yyyy-MM-dd"), // Format as YYYY-MM-DD
-					},
-				},
-			);
-
-			if (error) throw error;
-
-			// Non-personal: no name, email or organisation is ever sent to analytics.
-			trackEvent("Checkout started", { source: "license-purchase" });
-			trackEvent("Form: Submission", { source: "license-purchase" });
-
-			// Redirect to Stripe checkout in the same tab
-			window.location.href = data.url;
-		} catch (error) {
-			console.error("Payment error:", error);
-			toast({
-				title: "Payment Error",
-				description: "Failed to create payment session. Please try again.",
-				variant: "destructive",
-			});
-			setIsProcessingPayment(false);
-		}
-	};
+	const {
+		latestVersion,
+		copiedCommand,
+		showLicenseDetails,
+		setShowLicenseDetails,
+		purchaseForm,
+		setPurchaseForm,
+		isProcessingPayment,
+		paymentResult,
+		setPaymentResult,
+		showLegalDialog,
+		setShowLegalDialog,
+		filmOpen,
+		setFilmOpen,
+		openFilm,
+		legalTab,
+		questionTab,
+		setQuestionTab,
+		trialSource,
+		setTrialSource,
+		handlePurchase,
+		openTrial,
+		openLegal,
+		downloadRelease,
+		copyServerCommand,
+	} = useLighthousePage();
 
 	// Structured data for SEO
 	return (
 		<div className="min-h-screen bg-background">
-			<SEO
-				title="Lighthouse - Flow Metrics & Forecasting Tool for Agile Teams"
-				description="Lighthouse is a source-available, self-hosted tool for visualizing flow metrics and forecasting delivery dates using Monte Carlo simulations. Connects to Jira, Azure DevOps, Linear, and ServiceNow. AI integration via MCP, so you can ask Claude or Copilot questions about your delivery data. Free community version available."
-				keywords="lighthouse flow metrics, agile forecasting tool, Monte Carlo simulation, delivery forecasting, when will it be done, how much can we do, Jira flow metrics, Azure DevOps metrics, Linear integration, ServiceNow integration, ITSM flow metrics, AI integration, MCP, Model Context Protocol, agile AI assistant, throughput, cycle time, lead time, WIP, work in progress, team velocity, sprint forecasting, agile metrics dashboard, kanban metrics, scrum metrics, project forecasting, portfolio forecasting, source available, Jira Data Center, predictability, self-hosted forecasting, agile analytics"
-				ogImage="https://letpeople.work/lighthouse-forecast.png"
-				ogType="website"
-				canonicalUrl="https://letpeople.work/lighthouse/"
-			/>
+			<SEO {...LIGHTHOUSE_SEO} />
 			<Navigation />
 
 			{/* Hero: what it is, where it runs, what it connects to, and what it
@@ -501,7 +131,7 @@ const Lighthouse = () => {
 							variant="outline"
 							size="lg"
 							className="rounded-full px-7"
-							onClick={() => { setTrialSource("lighthouse-hero"); trackEvent("Trial dialog opened", { source: "lighthouse-hero" }); }}
+							onClick={() => openTrial("lighthouse-hero")}
 						>
 							Try Premium free for 30 days
 						</Button>
@@ -584,7 +214,7 @@ const Lighthouse = () => {
 
 			<RealityCheckSection />
 
-			<WhereItRuns onOpenPrivacy={() => { setLegalTab("privacy"); setShowLegalDialog(true); }} />
+			<WhereItRuns onOpenPrivacy={() => openLegal("privacy")} />
 
 			{/* Testimonials Section */}
 			<section id="lighthouse-testimonials" className="py-20 bg-background">
@@ -612,20 +242,16 @@ const Lighthouse = () => {
 					<div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8 mb-16 md:mb-20 items-stretch">
 						{/* Community */}
 						<div className="flex flex-col rounded-3xl border border-border bg-background p-8 md:p-10">
-							<div className="text-xs font-semibold uppercase tracking-[0.15em] text-primary mb-3">Community</div>
+							<div className="text-xs font-semibold uppercase tracking-[0.15em] text-primary mb-3">{TIERS.community.name}</div>
 							<div className="flex items-baseline gap-2 mb-1">
-								<div className="text-4xl md:text-5xl font-semibold text-foreground tracking-tight">Free</div>
+								<div className="text-4xl md:text-5xl font-semibold text-foreground tracking-tight">{TIERS.community.price}</div>
 							</div>
-							<div className="text-sm text-muted-foreground mb-6">Free, with no time limit.</div>
+							<div className="text-sm text-muted-foreground mb-6">{TIERS.community.note}</div>
 							<p className="text-base text-foreground/80 leading-relaxed mb-6">
-								Everything you need to forecast and see your flow, up to a few teams.
+								{TIERS.community.text}
 							</p>
 							<ul className="space-y-2.5 mb-8 flex-1 text-sm text-foreground/80">
-								<li className="flex gap-2"><Check className="w-4 h-4 text-primary mt-1 shrink-0" /><span>All core flow metrics &amp; Monte Carlo forecasts</span></li>
-								<li className="flex gap-2"><Check className="w-4 h-4 text-primary mt-1 shrink-0" /><span>Jira, Azure DevOps, Linear, ServiceNow, CSV</span></li>
-								<li className="flex gap-2"><Check className="w-4 h-4 text-primary mt-1 shrink-0" /><span>AI / MCP integration</span></li>
-								<li className="flex gap-2"><Check className="w-4 h-4 text-primary mt-1 shrink-0" /><span>Up to 3 teams · 1 portfolio · 1 delivery</span></li>
-								<li className="flex gap-2"><Check className="w-4 h-4 text-primary mt-1 shrink-0" /><span>Community Slack support</span></li>
+								{tierBullets(TIERS.community.bullets)}
 							</ul>
 							<a
 								href="#downloads"
@@ -640,24 +266,17 @@ const Lighthouse = () => {
 							<span className="absolute -top-3 right-6 text-[11px] font-bold uppercase tracking-[0.15em] bg-primary text-primary-foreground px-3 py-1 rounded-full shadow-soft">
 								Recommended
 							</span>
-							<div className="text-xs font-semibold uppercase tracking-[0.15em] text-primary mb-3">Self-Service</div>
+							<div className="text-xs font-semibold uppercase tracking-[0.15em] text-primary mb-3">{TIERS.selfService.name}</div>
 							<div className="flex items-baseline gap-2 mb-1">
-								<div className="text-4xl md:text-5xl font-semibold text-foreground tracking-tight">{prices.selfService}</div>
+								<div className="text-4xl md:text-5xl font-semibold text-foreground tracking-tight">{TIERS.selfService.price}</div>
 								<div className="text-sm text-muted-foreground">/ year</div>
 							</div>
-								<div className="text-sm text-muted-foreground mb-6">Annual license. Self-hosted.</div>
+								<div className="text-sm text-muted-foreground mb-6">{TIERS.selfService.note}</div>
 							<p className="text-base text-foreground/80 leading-relaxed mb-6">
-								Everything Lighthouse can do, for as many teams as you have.
+								{TIERS.selfService.text}
 							</p>
 							<ul className="space-y-2.5 mb-8 flex-1 text-sm text-foreground/80">
-								<li className="flex gap-2"><Check className="w-4 h-4 text-primary mt-1 shrink-0" /><span><span className="font-semibold">Everything in Community</span>, no caps</span></li>
-								<li className="flex gap-2"><Check className="w-4 h-4 text-primary mt-1 shrink-0" /><span>Unlimited teams, portfolios, deliveries</span></li>
-								<li className="flex gap-2"><Check className="w-4 h-4 text-primary mt-1 shrink-0" /><span>Auth &amp; RBAC, rule-based deliveries, data sync mappings</span></li>
-								<li className="flex gap-2"><Check className="w-4 h-4 text-primary mt-1 shrink-0" /><span>Community Slack, alongside our team</span></li>
-								<li className="flex gap-2"><Check className="w-4 h-4 text-primary mt-1 shrink-0" /><span>
-									Feature requests via <a href="https://ideas.letpeople.work/" className="text-primary underline underline-offset-2" target="_blank" rel="noopener noreferrer">ideas.letpeople.work</a>
-								</span></li>
-								<li className="flex gap-2"><Check className="w-4 h-4 text-primary mt-1 shrink-0" /><span>Best-effort help from us when we have capacity</span></li>
+								{tierBullets(TIERS.selfService.bullets)}
 							</ul>
 							<a
 								href="#lighthouse-license"
@@ -667,7 +286,7 @@ const Lighthouse = () => {
 							</a>
 							<button
 								type="button"
-								onClick={() => { setTrialSource("pricing-card"); trackEvent("Trial dialog opened", { source: "pricing-card" }); }}
+								onClick={() => openTrial("pricing-card")}
 								className="mt-3 text-sm font-medium text-primary underline underline-offset-4 hover:text-primary-hover"
 							>
 								or try it free for 30 days, without an account or a card
@@ -676,22 +295,17 @@ const Lighthouse = () => {
 
 						{/* Enterprise */}
 						<div className="flex flex-col rounded-3xl border border-border bg-background p-8 md:p-10">
-							<div className="text-xs font-semibold uppercase tracking-[0.15em] text-primary mb-3">Enterprise</div>
+							<div className="text-xs font-semibold uppercase tracking-[0.15em] text-primary mb-3">{TIERS.enterprise.name}</div>
 							<div className="flex items-baseline gap-2 mb-1">
-								<div className="text-4xl md:text-5xl font-semibold text-foreground tracking-tight">{prices.enterprise}</div>
+								<div className="text-4xl md:text-5xl font-semibold text-foreground tracking-tight">{TIERS.enterprise.price}</div>
 								<div className="text-sm text-muted-foreground">/ year</div>
 							</div>
-								<div className="text-sm text-muted-foreground mb-6 mt-3">For teams that want priority.</div>
+								<div className="text-sm text-muted-foreground mb-6 mt-3">{TIERS.enterprise.note}</div>
 							<p className="text-base text-foreground/80 leading-relaxed mb-6">
-								Everything in Self-Service, plus a faster line to us when you need help.
+								{TIERS.enterprise.text}
 							</p>
 							<ul className="space-y-2.5 mb-8 flex-1 text-sm text-foreground/80">
-								<li className="flex gap-2"><Check className="w-4 h-4 text-primary mt-1 shrink-0" /><span><span className="font-semibold">Everything in Self-Service</span></span></li>
-								<li className="flex gap-2"><Check className="w-4 h-4 text-primary mt-1 shrink-0" /><span><span className="font-semibold">Prioritised support.</span> Your questions and feature requests jump the queue</span></li>
-								<li className="flex gap-2"><Check className="w-4 h-4 text-primary mt-1 shrink-0" /><span>24h acknowledgement on async requests</span></li>
-								<li className="flex gap-2"><Check className="w-4 h-4 text-primary mt-1 shrink-0" /><span>2 × 60-min onboarding calls in your first 90 days</span></li>
-								<li className="flex gap-2"><Check className="w-4 h-4 text-primary mt-1 shrink-0" /><span>Named contacts for flow, coaching, and technical questions</span></li>
-								<li className="flex gap-2"><Check className="w-4 h-4 text-primary mt-1 shrink-0" /><span>Data Processing Agreement (minimal, since you self-host)</span></li>
+								{tierBullets(TIERS.enterprise.bullets)}
 							</ul>
 														<a
 								href="mailto:licensing@letpeople.work?subject=Lighthouse%20Enterprise%20enquiry"
@@ -724,237 +338,7 @@ const Lighthouse = () => {
 						</summary>
 						<div className="mt-8">
 
-						<div className="overflow-x-auto">
-							<table className="w-full">
-								<thead>
-									<tr className="border-b border-border">
-										<th className="text-left py-4 px-4 font-semibold text-foreground">
-											Feature
-										</th>
-										<th className="text-center py-4 px-4 font-semibold text-foreground">
-											Community
-										</th>
-										<th className="text-center py-4 px-4 font-semibold text-primary">
-											Self-Service
-										</th>
-										<th className="text-center py-4 px-4 font-semibold text-primary">
-											Enterprise
-										</th>
-									</tr>
-								</thead>
-								<tbody className="divide-y divide-border">
-									{(() => {
-										type Cell = boolean | string | { label: string; tooltip: string };
-										type Row = { feature: Cell; community: Cell; self: Cell; enterprise: Cell };
-										type Group = { title: string; rows: Row[] };
-
-										const renderFeature = (cell: Cell) => {
-											if (typeof cell === "object" && cell !== null && "tooltip" in cell) {
-												return (
-													<div className="flex items-center space-x-2">
-														<span>{cell.label}</span>
-														<TooltipProvider>
-															<Tooltip>
-																<TooltipTrigger>
-																	<Info className="h-4 w-4 text-blue-500" />
-																</TooltipTrigger>
-																<TooltipContent>
-																	<p className="text-sm max-w-xs">{cell.tooltip}</p>
-																</TooltipContent>
-															</Tooltip>
-														</TooltipProvider>
-													</div>
-												);
-											}
-											return cell as string;
-										};
-
-										const renderValue = (cell: Cell, accent = false) => {
-											if (typeof cell === "boolean") {
-												return cell
-													? <Check className="h-5 w-5 text-green-600 mx-auto" />
-													: <XCircle className="h-5 w-5 text-red-500 mx-auto" />;
-											}
-											return <span className={accent ? "text-primary font-semibold" : "text-muted-foreground"}>{cell as string}</span>;
-										};
-
-										const groups: Group[] = [
-											{
-												title: "Base Functionality",
-												rows: [
-													{ feature: "Flow Metrics for Teams", community: true, self: true, enterprise: true },
-													{ feature: "Flow Metrics for Portfolios", community: true, self: true, enterprise: true },
-													{
-														feature: { label: "Team Forecasts: how many, when, and backtests", tooltip: "Ask when a number of Work Items will be done, or how many will be done by a date, and check how past forecasts would have held up against what your Team then delivered." },
-														community: true, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "Continuous Forecasts for Portfolios", tooltip: "Every Feature is re-forecast on every refresh, so the dates move as soon as the work or the Throughput does." },
-														community: true, self: true, enterprise: true,
-													},
-													{ feature: "Source available: read and audit the code", community: true, self: true, enterprise: true },
-													{ feature: "Connection to Jira, Azure DevOps, Linear & ServiceNow", community: true, self: true, enterprise: true },
-													{
-														feature: { label: "Refinement: need & sizing votes", tooltip: "See how many Work Items your team should have ready before the next Refinement, and size each one by voting whether it fits your SLE: Yes, Yes if…, or No. No story points." },
-														community: true, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "Reporting", tooltip: "A Reports tab on every Team and Portfolio. The first report type, Then & Now, sets Cycle Time, Throughput, WIP and Work Item Age from before a change beside the same metrics today, with a summary of what changed. More report types are coming." },
-														community: true, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "Export any report as a branded PDF", tooltip: "One click turns a report into a dated PDF for people who never open Lighthouse: its Team or Portfolio, both windows and when it was produced on every page, with the Lighthouse mark. Anyone who can read the report can export it." },
-														community: true, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "Every report in one place", tooltip: "A Reports page lists every report across your Teams and Portfolios. Pick several and print them into one PDF, or remove them in one go." },
-														community: true, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "Forecast Reality Check", tooltip: "Forecast weeks that already happened and compare with what your Team finished. You see whether your history window and percentiles hold up." },
-														community: true, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "Forecasted Start Dates", tooltip: "See when work on each Feature is forecast to begin, next to when it finishes. Both come from the same simulation." },
-														community: true, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "Multi-Team Forecasts", tooltip: "Forecast Features that several Teams work on together, with one likelihood that accounts for every Team involved." },
-														community: true, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "Dependencies, read from your tracker", tooltip: "Blockers from Jira, Azure DevOps and Linear links show on every Feature, with warnings for cycles and waits that cannot be forecast. No setup." },
-														community: true, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "SLE Risk", tooltip: "The chance each in-progress Work Item misses your SLE, worked out from your Team's own history, with a view of the ones already at risk." },
-														community: true, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "AI & LLM Integration", tooltip: "Connect Lighthouse to Claude, ChatGPT, or any MCP-compatible AI assistant. Query metrics, run forecasts, and explore delivery data through natural language, no dashboard required." },
-														community: true, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "CLI & Automation", tooltip: "Automate metrics collection and forecasting via the lh CLI or the MCP server. Integrate Lighthouse data into scripts, CI/CD pipelines, and custom tooling." },
-														community: true, self: true, enterprise: true,
-													},
-												],
-											},
-											{
-												title: "Usage Limits",
-												rows: [
-													{ feature: "Number of Teams", community: "Max 3", self: "Unlimited", enterprise: "Unlimited" },
-													{ feature: "Number of Portfolios", community: "Max 1", self: "Unlimited", enterprise: "Unlimited" },
-													{ feature: "CSV Support", community: "Max 1 Team", self: "Unlimited", enterprise: "Unlimited" },
-													{ feature: "Demo Data", community: "Basic Scenarios", self: "Advanced Scenarios", enterprise: "Advanced Scenarios" },
-													{ feature: "Deliveries", community: "1 per Portfolio", self: "Unlimited", enterprise: "Unlimited" },
-													{ feature: "Reports", community: "1 per type per Team / Portfolio", self: "Unlimited", enterprise: "Unlimited" },
-													{
-														feature: { label: "Additional Fields", tooltip: "Add custom fields to capture additional metadata specific to your workflow and requirements." },
-														community: "1 Field", self: "Unlimited", enterprise: "Unlimited",
-													},
-												],
-											},
-											{
-												title: "Paid-tier Features",
-												rows: [
-													{
-														feature: { label: "Authentication & RBAC", tooltip: "Secure your Lighthouse instance with any OIDC-compatible identity provider (Microsoft Entra, Google, Keycloak, Auth0, etc.) and control access with Role Based Access Control across four roles and SSO group mappings, including rules that reach all Teams and Portfolios at once. For server installs (Docker, Kubernetes); not available in the standalone desktop apps." },
-														community: false, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "OAuth for Jira & Azure DevOps", tooltip: "Connect to Jira (Atlassian 3LO) and Azure DevOps (Microsoft Entra ID) via OAuth, with automatic token refresh and guided reconnect, alongside the standard Personal Access Token flow." },
-														community: false, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "Exclude Items for Throughput", tooltip: "Keep maintenance, support and unplanned work out of your throughput, so forecasts are based on the work you plan for. The filter applies to every forecast and metric." },
-														community: false, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "Rule-Based Deliveries", tooltip: "Define rules that pick Features by label or custom field. The delivery updates itself as Features come and go." },
-														community: false, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "Manual Feature Ordering", tooltip: "Decide the order Lighthouse forecasts your Features in, independent of the rank in your work tracking system. Move any Feature to the top, up, down or to the bottom, and the forecast updates straight away." },
-														community: false, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "Blackout Days & Recurring Rules", tooltip: "Define days that do not count as working days, one-off like bank holidays or recurring like weekends. Throughput leaves them out and forecast dates skip them." },
-														community: false, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "Data Export & Sharing", tooltip: "Export flow metrics data to CSV or clipboard for sharing via email or custom analysis." },
-														community: false, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "Data Sync Mappings", tooltip: "Write metrics and forecasts, including forecasted start dates and their likelihoods, back to fields in Jira and Azure DevOps." },
-														community: false, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "Delivery Timeline", tooltip: "One bar per Feature from forecast start to finish, in order, with dependencies drawn between them and the Features that will not start before the target date called out." },
-														community: false, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "Dependency-aware Forecasts", tooltip: "The forecast waits for a blocker to finish before the blocked Feature starts, so the dates reflect what your tracker says is in the way." },
-														community: false, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "Named Cycle Times", tooltip: "Measure any start-to-end window, such as a full lead time from backlog to done, right next to the default Cycle Time." },
-														community: false, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "Follow a Jira Release", tooltip: "A Delivery that follows a Jira Release (fixVersion), picks up its Features by itself, and writes the forecast back to it." },
-														community: false, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "Create reports in bulk", tooltip: "Create reports for many Teams and Portfolios at once, with the same settings for each, and see which were created and why any were not." },
-														community: false, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "Archive Deliveries", tooltip: "Keep a finished Delivery exactly as it was, so what you forecast in August still reads the same in October." },
-														community: false, self: true, enterprise: true,
-													},
-													{
-														feature: { label: "Custom Terminology", tooltip: "Use your words for Feature, Work Item, Team, Portfolio, SLE and more, everywhere in Lighthouse." },
-														community: false, self: true, enterprise: true,
-													},
-												],
-											},
-											{
-												title: "Support & Onboarding",
-												rows: [
-													{ feature: "Community Slack", community: true, self: true, enterprise: true },
-													{ feature: "Feature requests (ideas.letpeople.work)", community: true, self: true, enterprise: true },
-													{ feature: "Best-effort help from the team", community: false, self: true, enterprise: true },
-													{ feature: "Prioritised support queue", community: false, self: false, enterprise: true },
-													{ feature: "24h acknowledgement (async)", community: false, self: false, enterprise: true },
-													{ feature: "Onboarding calls (2×60 min in first 90 days)", community: false, self: false, enterprise: true },
-													{ feature: "Named contacts for support", community: false, self: false, enterprise: true },
-												],
-											},
-										];
-
-										return groups.flatMap((group, gi) => [
-											<tr key={`g${gi}`}>
-												<td colSpan={4} className="py-4 px-4 font-semibold text-foreground bg-accent/30">
-													{group.title}
-												</td>
-											</tr>,
-											...group.rows.map((row, ri) => (
-												<tr key={`g${gi}r${ri}`}>
-													<td className="py-3 px-4 text-muted-foreground">
-														{renderFeature(row.feature)}
-													</td>
-													<td className="py-3 px-4 text-center">{renderValue(row.community)}</td>
-													<td className="py-3 px-4 text-center">{renderValue(row.self, true)}</td>
-													<td className="py-3 px-4 text-center">{renderValue(row.enterprise, true)}</td>
-												</tr>
-											)),
-										]);
-									})()}
-								</tbody>
-							</table>
-						</div>
+						<FeatureComparisonTable />
 
 						<div className="mt-6 p-4 bg-accent/20 rounded-lg">
 							<p className="text-sm text-muted-foreground">
@@ -972,7 +356,7 @@ const Lighthouse = () => {
 						<p className="text-sm text-muted-foreground mb-5">We&apos;ll email you a 30-day Premium license for the Self-Service edition. You don&apos;t sign up, we don&apos;t ask for a card, and after 30 days it expires on its own.</p>
 						<Button
 							variant="outline"
-							onClick={() => { setTrialSource("comparison"); trackEvent("Trial dialog opened", { source: "comparison" }); }}
+							onClick={() => openTrial("comparison")}
 						>
 							Try Premium free for 30 days
 						</Button>
@@ -1029,202 +413,20 @@ const Lighthouse = () => {
 									</div>
 
 									{/* License Details Collapsible */}
-									<Collapsible
-										open={showLicenseDetails}
-										onOpenChange={setShowLicenseDetails}
-									>
-										<CollapsibleTrigger asChild>
-											<Button variant="outline" size="sm" className="mb-4">
-												License Details
-												{showLicenseDetails ? (
-													<ChevronUp className="ml-2 h-4 w-4" />
-												) : (
-													<ChevronDown className="ml-2 h-4 w-4" />
-												)}
-											</Button>
-										</CollapsibleTrigger>
-										<CollapsibleContent className="space-y-2">
-											<div className="p-4 bg-accent/20 rounded-lg text-sm text-muted-foreground">
-												<h4 className="font-semibold text-foreground mb-2">
-													Key License Terms:
-												</h4>
-												<ul className="space-y-1">
-													<li>
-														• License valid for 365 days from purchase date
-													</li>
-													<li>
-														• Maximum 50 concurrent Lighthouse instances per
-														organization and license
-													</li>
-													<li>• Non-transferable, non-sublicensable license</li>
-													<li>
-														• Commercial use permitted within licensed
-														organization only
-													</li>
-													<li>
-														• License termination for violations or misuse
-													</li>
-													<li>
-														• Software provided "as is" without warranties
-													</li>
-												</ul>
-												<div className="mt-3 pt-3 border-t border-border">
-													<p className="text-xs mb-2">
-														<button
-															onClick={() => { setLegalTab("terms"); setShowLegalDialog(true); }}
-															className="text-primary hover:underline"
-														>
-															View full Terms & Conditions
-														</button>{" "}
-														for complete license details and restrictions.
-													</p>
-												</div>
-											</div>
-										</CollapsibleContent>
-									</Collapsible>
+									<LicenseDetails
+										showLicenseDetails={showLicenseDetails}
+										setShowLicenseDetails={setShowLicenseDetails}
+										openLegal={openLegal}
+									/>
 								</div>
 
 								{/* Purchase Form */}
-								<div className="bg-gradient-subtle rounded-xl p-8">
-									<h4 className="text-xl font-bold text-foreground mb-6">
-										License Information
-									</h4>
-
-									<div className="space-y-4 mb-8">
-										<div className="space-y-2">
-											<Label
-												htmlFor="name"
-												className="flex items-center space-x-2"
-											>
-												<User className="h-4 w-4" />
-												<span>Full Name</span>
-											</Label>
-											<Input
-												id="name"
-												placeholder="Enter your full name"
-												value={purchaseForm.name}
-												onChange={(e) =>
-													setPurchaseForm({
-														...purchaseForm,
-														name: e.target.value,
-													})
-												}
-											/>
-										</div>
-
-										<div className="space-y-2">
-											<Label
-												htmlFor="email"
-												className="flex items-center space-x-2"
-											>
-												<Mail className="h-4 w-4" />
-												<span>Email Address</span>
-											</Label>
-											<Input
-												id="email"
-												type="email"
-												placeholder="Enter your email address"
-												value={purchaseForm.email}
-												onChange={(e) =>
-													setPurchaseForm({
-														...purchaseForm,
-														email: e.target.value,
-													})
-												}
-											/>
-										</div>
-
-										<div className="space-y-2">
-											<Label
-												htmlFor="organization"
-												className="flex items-center space-x-2"
-											>
-												<Building className="h-4 w-4" />
-												<span>Organization</span>
-											</Label>
-											<Input
-												id="organization"
-												placeholder="Enter your organization name"
-												value={purchaseForm.organization}
-												onChange={(e) =>
-													setPurchaseForm({
-														...purchaseForm,
-														organization: e.target.value,
-													})
-												}
-											/>
-										</div>
-
-										<div className="space-y-2">
-											<Label
-												htmlFor="validFrom"
-												className="flex items-center space-x-2"
-											>
-												<CalendarIcon className="h-4 w-4" />
-												<span>License Valid From</span>
-											</Label>
-											<Popover>
-												<PopoverTrigger asChild>
-													<Button
-														id="validFrom"
-														variant="outline"
-														className="w-full justify-start text-left font-normal"
-													>
-														<CalendarIcon className="mr-2 h-4 w-4" />
-														{purchaseForm.validFrom ? (
-															format(purchaseForm.validFrom, "PPP")
-														) : (
-															<span>Pick a date</span>
-														)}
-													</Button>
-												</PopoverTrigger>
-												<PopoverContent className="w-auto p-0">
-													<Calendar
-														mode="single"
-														selected={purchaseForm.validFrom}
-														onSelect={(date) =>
-															date &&
-															setPurchaseForm({
-																...purchaseForm,
-																validFrom: date,
-															})
-														}
-														disabled={(date) =>
-															date < new Date(new Date().setHours(0, 0, 0, 0))
-														}
-														autoFocus
-													/>
-												</PopoverContent>
-											</Popover>
-											<p className="text-xs text-muted-foreground">
-												Choose when you want your license to start being valid.
-												Defaults to today.
-											</p>
-										</div>
-									</div>
-
-									<Button
-										size="lg"
-										className="w-full bg-gradient-primary hover:opacity-90 transition-opacity text-white"
-										disabled={
-											!purchaseForm.name ||
-											!purchaseForm.email ||
-											!purchaseForm.organization ||
-											isProcessingPayment
-										}
-										onClick={() => handlePurchase()}
-									>
-										{isProcessingPayment
-											? "Processing..."
-											: "Purchase License Now"}
-										<ArrowRight className="ml-2 h-4 w-4" />
-									</Button>
-
-									<p className="text-xs text-muted-foreground text-center mt-4">
-										You will be forwarded to Stripe to securely complete your
-										payment
-									</p>
-								</div>
+								<PurchaseForm
+									purchaseForm={purchaseForm}
+									setPurchaseForm={setPurchaseForm}
+									isProcessingPayment={isProcessingPayment}
+									handlePurchase={handlePurchase}
+								/>
 							</div>
 						</CardContent>
 					</Card>
@@ -1306,171 +508,11 @@ const Lighthouse = () => {
 						)}
 					</div>
 
-					<div className="grid md:grid-cols-2 gap-8 max-w-4xl mx-auto">
-						{/* Standalone card */}
-						<Card>
-							<CardContent className="p-6">
-								<div className="flex items-center gap-3 mb-3">
-									<div className="w-10 h-10 bg-accent rounded-lg flex items-center justify-center text-primary">
-										<Laptop className="h-5 w-5" />
-									</div>
-									<div>
-										<h3 className="text-lg font-semibold text-foreground">
-											Standalone
-										</h3>
-										<p className="text-xs text-muted-foreground">
-											Desktop app with auto-updates
-										</p>
-									</div>
-								</div>
-								<p className="text-sm text-muted-foreground mb-5">
-									Best for personal use and getting started quickly. Runs as a
-									native desktop application.
-								</p>
-								<div className="space-y-0.5">
-									{standaloneDownloads.map((item) => (
-										<TooltipProvider key={`${item.os}-${item.label}`}>
-											<Tooltip>
-												<TooltipTrigger asChild>
-													<button
-														className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-accent/60 transition-colors text-left group"
-														onClick={() => {
-															trackDownload({
-																edition: "standalone",
-																platform: item.os,
-																format: item.format,
-																source: "downloads-section",
-															});
-															const url =
-																findAssetByPattern(
-																	releaseAssets,
-																	item.assetPattern!,
-																)?.browser_download_url ??
-																LIGHTHOUSE_GITHUB_RELEASES_URL;
-															window.open(url, "_blank");
-														}}
-													>
-														<span className="shrink-0 w-5 h-5 flex items-center justify-center text-muted-foreground">
-															<OsIcon os={item.os} className="h-4 w-4" />
-														</span>
-														<span className="flex-1 text-sm">{item.label}</span>
-														<Download className="h-3.5 w-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
-													</button>
-												</TooltipTrigger>
-												<TooltipContent side="right">
-													<p className="max-w-xs text-xs">{item.tooltip}</p>
-												</TooltipContent>
-											</Tooltip>
-										</TooltipProvider>
-									))}
-								</div>
-							</CardContent>
-						</Card>
-
-						{/* Server card */}
-						<Card>
-							<CardContent className="p-6">
-								<div className="flex items-center gap-3 mb-3">
-									<div className="w-10 h-10 bg-accent rounded-lg flex items-center justify-center text-primary">
-										<ServerIcon className="h-5 w-5" />
-									</div>
-									<div>
-										<h3 className="text-lg font-semibold text-foreground">
-											Server
-										</h3>
-										<p className="text-xs text-muted-foreground">
-											Host Lighthouse yourself
-										</p>
-									</div>
-								</div>
-								<p className="text-sm text-muted-foreground mb-5">
-									Best for hosting Lighthouse centrally for multiple users.
-									Available for Windows, Linux, as a Docker container, and on
-									Kubernetes with our Helm chart.
-								</p>
-								<div className="space-y-0.5">
-									{serverDownloads.map((item) => {
-										const command = item.command;
-										return (
-											<TooltipProvider key={`${item.os}-${item.label}`}>
-												<Tooltip>
-													<TooltipTrigger asChild>
-														<button
-															className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-accent/60 transition-colors text-left group"
-															onClick={() => {
-																if (command) {
-																	trackEvent(
-																		item.os === "helm"
-																			? "Helm command copied"
-																			: "Docker command copied",
-																		{ source: "downloads-section" },
-																	);
-																	copyToClipboard(command);
-																} else {
-																	trackDownload({
-																		edition: "server",
-																		platform: item.os,
-																		format: item.format,
-																		source: "downloads-section",
-																	});
-																	const url =
-																		findAssetByPattern(
-																			releaseAssets,
-																			item.assetPattern!,
-																		)?.browser_download_url ??
-																		LIGHTHOUSE_GITHUB_RELEASES_URL;
-																	window.open(url, "_blank");
-																}
-															}}
-														>
-															<span className="shrink-0 w-5 h-5 flex items-center justify-center text-muted-foreground">
-																<OsIcon os={item.os} className="h-4 w-4" />
-															</span>
-															<span className="flex-1 text-sm">
-																{item.label}
-															</span>
-															{command ? (
-																copiedCommand === command ? (
-																	<Check className="h-3.5 w-3.5 text-green-500" />
-																) : (
-																	<Copy className="h-3.5 w-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
-																)
-															) : (
-																<Download className="h-3.5 w-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
-															)}
-														</button>
-													</TooltipTrigger>
-													<TooltipContent side="right">
-														<p className="max-w-xs text-xs">{item.tooltip}</p>
-													</TooltipContent>
-												</Tooltip>
-											</TooltipProvider>
-										);
-									})}
-								</div>
-								<p className="mt-4 px-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-primary">
-									<a
-										href={LIGHTHOUSE_SERVER_DOCS_URL}
-										target="_blank"
-										rel="noopener noreferrer"
-										className="inline-flex items-center gap-1 underline-offset-4 hover:underline"
-									>
-										Server installation guide
-										<ArrowUpRight className="h-3 w-3" />
-									</a>
-									<a
-										href={LIGHTHOUSE_HELM_DOCS_URL}
-										target="_blank"
-										rel="noopener noreferrer"
-										className="inline-flex items-center gap-1 underline-offset-4 hover:underline"
-									>
-										Kubernetes guide
-										<ArrowUpRight className="h-3 w-3" />
-									</a>
-								</p>
-							</CardContent>
-						</Card>
-					</div>
+					<DownloadCards
+						copiedCommand={copiedCommand}
+						downloadRelease={downloadRelease}
+						copyServerCommand={copyServerCommand}
+					/>
 
 					{latestVersion && (
 						<p className="text-center text-xs text-muted-foreground mt-8">
@@ -1597,19 +639,7 @@ const Lighthouse = () => {
 									.vscode/mcp.json
 								</span>
 							</div>
-							<pre className="p-5 text-xs text-green-300 font-mono leading-relaxed overflow-x-auto">{`{
-  "servers": {
-    "lighthouse": {
-      "type": "stdio",
-      "command": "npx",
-      "args": ["-y", "@letpeoplework/lighthouse-mcp-stdio"],
-      "env": {
-        "LIGHTHOUSE_URL": "https://your-lighthouse-instance",
-        "LIGHTHOUSE_API_KEY": "your-api-key"
-      }
-    }
-  }
-}`}</pre>
+							<pre className="p-5 text-xs text-green-300 font-mono leading-relaxed overflow-x-auto">{MCP_CONFIG_EXAMPLE}</pre>
 						</div>
 
 							<div className="rounded-xl bg-white/10 border border-white/20 p-6">
@@ -1702,74 +732,10 @@ const Lighthouse = () => {
 			<LighthouseWhatsNew />
 
 			{/* Payment Result Dialog */}
-			<Dialog
-				open={paymentResult.show}
-				onOpenChange={(open) =>
-					!open && setPaymentResult({ ...paymentResult, show: false })
-				}
-			>
-				<DialogContent className="sm:max-w-md">
-					<DialogHeader className="text-center">
-						<div className="flex justify-center mb-4">
-							{paymentResult.type === "success" ? (
-								<div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center">
-									<CheckCircle className="h-8 w-8 text-green-600" />
-								</div>
-							) : (
-								<div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center">
-									<XCircle className="h-8 w-8 text-red-600" />
-								</div>
-							)}
-						</div>
-						<DialogTitle
-							className={`text-xl font-bold ${paymentResult.type === "success" ? "text-green-700" : "text-red-700"}`}
-						>
-							{paymentResult.title}
-						</DialogTitle>
-					</DialogHeader>
-					<div className="text-center space-y-4">
-						{paymentResult.type === "success" ? (
-							<div className="text-muted-foreground leading-relaxed space-y-3 text-left">
-								<p>
-									Your payment has been processed successfully. We're preparing
-									your premium license and will send it to your email shortly
-									from licensing@lighthouse.letpeople.work.
-								</p>
-								<p>
-									Expect it within the next 4 hours. Please check your inbox and
-									spam folder.
-								</p>
-								<p>
-									Haven't received it? No worries – just drop us a line at{" "}
-									<a
-										href="mailto:licensing@letpeople.work"
-										className="text-primary hover:underline"
-									>
-										licensing@letpeople.work
-									</a>{" "}
-									and we'll sort it out.
-								</p>
-							</div>
-						) : (
-							<p className="text-muted-foreground leading-relaxed">
-								{paymentResult.description}
-							</p>
-						)}
-						<Button
-							onClick={() =>
-								setPaymentResult({ ...paymentResult, show: false })
-							}
-							className={`w-full ${
-								paymentResult.type === "success"
-									? "bg-green-600 hover:bg-green-700 text-white"
-									: "bg-red-600 hover:bg-red-700 text-white"
-							}`}
-						>
-							{paymentResult.type === "success" ? "Got it!" : "Understood"}
-						</Button>
-					</div>
-				</DialogContent>
-			</Dialog>
+			<PaymentResultDialog
+				result={paymentResult}
+				onClose={() => setPaymentResult({ ...paymentResult, show: false })}
+			/>
 
 			{/* Legal Information Dialog */}
 			<TrialRequestDialog
