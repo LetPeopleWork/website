@@ -1,0 +1,94 @@
+<title>KI sinnvoll nutzen OG card</title>
+<!-- Source of truth for public/og/ki-sinnvoll-nutzen.jpg (the unlisted German
+     workshop page). Regenerate:  ./scripts/og/render.sh ki-sinnvoll-nutzen  -->
+<style>html,body{margin:0;padding:0;overflow:hidden;background:#2F5C4C}
+canvas{display:block;width:1200px;height:630px}</style>
+<canvas id="c" width="1200" height="630"></canvas>
+<script>
+const c = document.getElementById("c");
+const x = c.getContext("2d");
+
+const INK   = "#F4F8F6";
+const TEAL  = "#2F5C4C";
+const MUTED = "#A9C4B8";
+const MINT  = "#7FC4A3";
+
+const SANS = '700 1px ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+const font = (px, weight) => SANS.replace("700 1px", `${weight} ${px}px`);
+
+// Flat ground on purpose: a gradient or grid costs file size and bands in
+// Slack and LinkedIn preview cards.
+x.fillStyle = TEAL;
+x.fillRect(0, 0, 1200, 630);
+x.fillStyle = MINT;
+x.fillRect(0, 0, 1200, 10);
+
+// eyebrow
+x.fillStyle = MUTED;
+x.font = font(21, 700);
+x.letterSpacing = "3.4px";
+x.fillText("WORKSHOP MIT ANSCHLIESSENDER BEGLEITUNG", 84, 140);
+x.letterSpacing = "0px";
+
+// headline, shrunk until it fits the card
+let size = 112;
+x.font = font(size, 700);
+while (x.measureText("KI sinnvoll nutzen.").width > 1032) {
+  size -= 2;
+  x.font = font(size, 700);
+}
+x.fillStyle = INK;
+x.fillText("KI sinnvoll nutzen.", 80, 262);
+
+// subline
+x.fillStyle = MUTED;
+x.font = font(34, 400);
+x.fillText("Mehr Zeit. Neue Möglichkeiten.", 84, 326);
+x.fillText("Ganz ohne IT-Vorkenntnisse.", 84, 372);
+
+// the three steps as chips
+const chips = ["Vorgespräch", "Halber Tag vor Ort", "2 Deep Dives"];
+let cx = 84;
+x.font = font(26, 700);
+chips.forEach((label, i) => {
+  const w = x.measureText(label).width + 84;
+  x.fillStyle = "rgba(255,255,255,0.07)";
+  x.beginPath();
+  x.roundRect(cx, 428, w, 60, 30);
+  x.fill();
+  x.strokeStyle = MINT;
+  x.lineWidth = 2;
+  x.stroke();
+
+  x.fillStyle = MINT;
+  x.beginPath();
+  x.arc(cx + 30, 458, 15, 0, Math.PI * 2);
+  x.fill();
+  x.fillStyle = TEAL;
+  x.font = font(19, 700);
+  x.textAlign = "center";
+  x.fillText(String(i + 1), cx + 30, 465);
+  x.textAlign = "left";
+
+  x.font = font(26, 700);
+  x.fillStyle = INK;
+  x.fillText(label, cx + 58, 467);
+  cx += w + 16;
+});
+
+// wordmark
+x.font = font(27, 700);
+x.fillStyle = INK;
+x.fillText("#LetPeople", 84, 566);
+const lw = x.measureText("#LetPeople").width;
+x.fillStyle = MINT;
+x.fillText(".Work", 84 + lw, 566);
+
+x.font = font(24, 400);
+x.fillStyle = MUTED;
+x.textAlign = "right";
+x.fillText("5. Februar 2027 · Zürich", 1116, 566);
+x.textAlign = "left";
+
+window.__png = c.toDataURL("image/png");
+</script>

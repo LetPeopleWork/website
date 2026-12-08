@@ -97,6 +97,7 @@ const LegalInfoDialog: React.FC<LegalInfoDialogProps> = ({
                   <ul className="list-disc list-inside space-y-1 ml-4">
                     <li>Contact details (e.g., name, email) when you send inquiries.</li>
                     <li>Payment-related data (e.g., credit card details) only through Stripe.</li>
+                    <li>Workshop sign-ups: your name and email, and if you give them, your company and a short note about your work.</li>
                   </ul>
                 </div>
 
@@ -106,6 +107,7 @@ const LegalInfoDialog: React.FC<LegalInfoDialogProps> = ({
                     <li><strong>Contract fulfillment:</strong> We process data to respond to your inquiries, to provide purchased services, and to conduct billing via Stripe.</li>
                     <li><strong>Legitimate interest:</strong> For business communication and service improvement.</li>
                     <li>Stripe processes payment data on our behalf, acting as a data processor. All payment information is handled according to Stripe's privacy policy and agreements.</li>
+                    <li><strong>Workshop sign-ups:</strong> we use your sign-up to reserve your seat, to take the payment (card or TWINT through Stripe, or by invoice, for which we also store the billing address you give us; the invoice is sent through Stripe too), to prepare the preparatory call and to run the workshop (contract fulfillment). The sign-up is stored in our database at Supabase, and the emails are sent through Mailgun; both act as data processors on our behalf. Nothing is sent to your email address before the payment has gone through or, for an invoice, before we have checked your sign-up and sent you the invoice. To stop one sender from blocking the sign-up with many attempts, a sign-up also keeps a one-way code made from your network address for at most one day; the address itself is not stored (legitimate interest).</li>
                   </ul>
                 </div>
 
@@ -170,6 +172,7 @@ const LegalInfoDialog: React.FC<LegalInfoDialogProps> = ({
                   <h2 className="text-lg font-semibold mb-2 text-foreground">7. Storage Period</h2>
                   <ul className="list-disc list-inside space-y-1 ml-4">
                     <li><strong>Inquiry data:</strong> Deleted after 2 years unless ongoing business relationship exists.</li>
+                    <li><strong>Workshop sign-ups:</strong> Deleted 12 months after the workshop's last session. Sign-ups that were never paid are deleted after four days.</li>
                     <li><strong>Contract/billing data:</strong> Retained for 10 years as required by Swiss commercial law.</li>
                     <li><strong>Payment data:</strong> Processed and stored by Stripe according to their retention policies.</li>
                   </ul>

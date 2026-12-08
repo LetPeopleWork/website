@@ -859,7 +859,7 @@ const Lighthouse = () => {
 												title: "Paid-tier Features",
 												rows: [
 													{
-														feature: { label: "Authentication & RBAC", tooltip: "Secure your Lighthouse instance with any OIDC-compatible identity provider (Microsoft Entra, Google, Keycloak, Auth0, etc.) and control access with Role Based Access Control across four roles and SSO group mappings. For server installs (Docker, Kubernetes); not available in the standalone desktop apps." },
+														feature: { label: "Authentication & RBAC", tooltip: "Secure your Lighthouse instance with any OIDC-compatible identity provider (Microsoft Entra, Google, Keycloak, Auth0, etc.) and control access with Role Based Access Control across four roles and SSO group mappings, including rules that reach all Teams and Portfolios at once. For server installs (Docker, Kubernetes); not available in the standalone desktop apps." },
 														community: false, self: true, enterprise: true,
 													},
 													{
@@ -1638,9 +1638,16 @@ const Lighthouse = () => {
 								<h4 className="text-sm font-semibold text-primary-foreground mb-1">
 									Agent Skills
 								</h4>
-								<p className="text-primary-foreground/70 text-sm leading-relaxed mb-5">
+								<p className="text-primary-foreground/70 text-sm leading-relaxed mb-3">
 									Teach your AI agent to work with Lighthouse. Drop them into
 									Claude Code, VS Code, or any skill-compatible agent.
+								</p>
+								<p className="text-primary-foreground/70 text-sm leading-relaxed mb-5">
+									Use Claude Code or VS Code with GitHub Copilot, or another
+									assistant that supports the MCP Skills extension? Connect the
+									Lighthouse MCP server and all skills come with it, always
+									matching your server version. For other assistants, download
+									the zips below.
 								</p>
 								<ul className="space-y-5">
 									{agentSkills.map((skill) => (

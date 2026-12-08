@@ -1,9 +1,17 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@14.21.0";
+import { sendViaMailgun } from "../../_shared/mailgun.ts";
+import {
+  KI_WORKSHOP,
+  readWorkshopMailConfig,
+  renderOrphanPaymentNotice,
+  routeCheckoutSession,
+} from "../../_shared/kiWorkshop.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type"
 };
+
 serve(async (req)=>{
   // Handle CORS preflight requests
   if (req.method === "OPTIONS") {
@@ -52,6 +60,30 @@ serve(async (req)=>{
       });
     }
     console.log("Webhook event received:", event.type);
+    // Workshop sign-ups are not license purchases: they never reach the
+    // license generation below. They are paid on the workshop's own Stripe
+    // account and handled by functions/workshop-webhook. One that still
+    // arrives here was paid on this account by mistake: no seat is marked, so
+    // the team gets the same notice as for a payment without a sign-up.
+    if (
+      (event.type === "checkout.session.completed" ||
+        event.type === "checkout.session.async_payment_succeeded") &&
+      routeCheckoutSession(event.data.object.metadata) === "ki-workshop"
+    ) {
+      console.error("stripe-webhook: workshop session on the Lighthouse account, not handled here");
+      const workshopMail = readWorkshopMailConfig((key) => Deno.env.get(key));
+      if (event.data.object.payment_status === "paid" && workshopMail) {
+        try {
+          await sendViaMailgun(workshopMail, { to: KI_WORKSHOP.teamInbox, ...renderOrphanPaymentNotice(event.data.object.id, "Lighthouse") });
+        } catch (mailError) {
+          console.error("stripe-webhook: workshop orphan notice not sent:", (mailError as Error).message);
+        }
+      }
+      return new Response(JSON.stringify({ received: true }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 200,
+      });
+    }
     // Handle successful payment
     if (event.type === "checkout.session.completed") {
       const session = event.data.object;

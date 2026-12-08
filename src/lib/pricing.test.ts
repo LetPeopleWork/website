@@ -12,6 +12,7 @@ describe("prices", () => {
       assessment: "CHF 4,500",
       aiWorkshopPilot: "CHF 2,500",
       aiWorkshopPilotAmount: "2500",
+      kiWorkshopPerPerson: "CHF 500",
     });
   });
 

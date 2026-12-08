@@ -13,6 +13,9 @@ const Navigation = () => {
   // Tools first, company second. Home is the logo.
   const navItems = [
     { name: "AI", href: "/ai", isHash: false },
+    // The German workshop «KI sinnvoll nutzen» (Peter, 5 Dec 2026), on sale
+    // until 3 Feb 2027. German label, because the page is German.
+    { name: "KI-Workshop", href: "/ki-sinnvoll-nutzen/", isHash: false },
     // Sizing Poker left the top menu in October 2026 (weekly, 16 Oct): about
     // three visits a week. It stays live and is linked from the footer, the
     // homepage teaser, the Jira guide and Lighthouse's Refinement tab.
@@ -99,7 +102,12 @@ const Navigation = () => {
   }, [lighthouseMenuTimeout]);
 
   return (
-    <nav className="fixed top-0 left-0 right-0 z-50 bg-background/95 backdrop-blur-xs border-b border-border safe-top">
+    // --nav-top is the height of the year-end budget bar while it is on
+    // screen (components/BudgetBar.tsx), and unset the rest of the time.
+    <nav
+      className="fixed top-0 left-0 right-0 z-50 bg-background/95 backdrop-blur-xs border-b border-border safe-top"
+      style={{ top: "var(--nav-top, 0px)" }}
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16">
           <div className="shrink-0">

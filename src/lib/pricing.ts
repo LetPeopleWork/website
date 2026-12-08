@@ -18,6 +18,8 @@ export interface Prices {
   aiWorkshopPilot: string;
   /** Bare amount for schema.org Offer.price. */
   aiWorkshopPilotAmount: string;
+  /** Workshop «KI sinnvoll nutzen», first run, per person (the unlisted /ki-sinnvoll-nutzen page). */
+  kiWorkshopPerPerson: string;
 }
 
 // The values live in pricing.json so the build can put the same prices into
