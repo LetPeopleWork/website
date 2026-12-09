@@ -13,7 +13,8 @@ import { chooseHomeVariant, homeVariantProps, isTestPath, reportedPath } from "@
 // IMPORTANT: keep this cookieless. Adding Google Analytics would drag us back
 // into needing a consent banner. Custom events are fine as long as their
 // properties stay non-personal: page paths, editions, platforms and score
-// bands are fine, email addresses and free-text answers are not.
+// bands are fine, email addresses and free-text answers are not. The same
+// goes for the address of the page: see minimalUrl below.
 //
 // This is Plausible's official npm tracker. It replaced plausible-tracker
 // (deprecated on npm) in October 2026 because only the official one sends the
@@ -33,12 +34,53 @@ export const canonicalUrl = (raw: string): string => {
   }
 };
 
-// What Plausible gets as the address of an event: the trailing-slash form,
-// and on the three pages of the A/B test the address of the design the
-// visitor has (/design-b/lighthouse/ for design B). That is how the dashboard
-// compares the two designs: by page. See src/lib/homeVariant.ts.
+// The only query parameters Plausible reads from a page address: the source
+// and the campaign of a visit (plausible.io/docs/custom-query-params).
+const CAMPAIGN_PARAMS = new Set([
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "utm_content",
+  "utm_term",
+  "ref",
+  "source",
+]);
+
+// An address cut down to what Plausible uses: the page, the source and the
+// campaign. Every other query parameter goes, and so does the hash.
+//
+// An address can carry a person. /lighthouse?name=…&email=…&organization=…
+// fills the purchase form (useLighthousePage), and until 9 Dec 2026 that
+// address went to plausible.io whole, with every event of the page.
+//
+// - The list says what stays, not what goes, so a parameter that a page starts
+//   to read later is kept out without a change here.
+// - The hash goes because Plausible drops it on arrival (it keeps it only with
+//   hashBasedRouting, which is off). Our own hashes are section ids, but
+//   anyone can write a link, so the hash could only ever add a risk.
+// - An address that cannot be read is cut at its first "?" or "#".
+export const minimalUrl = (raw: string): string => {
+  try {
+    const url = new URL(raw);
+    const kept = new URLSearchParams();
+    url.searchParams.forEach((value, key) => {
+      if (CAMPAIGN_PARAMS.has(key)) kept.append(key, value);
+    });
+    url.search = kept.toString();
+    url.hash = "";
+    return url.toString();
+  } catch {
+    return raw.split(/[?#]/)[0];
+  }
+};
+
+// What Plausible gets as the address of an event: without anything personal
+// (minimalUrl), in the trailing-slash form, and on the three pages of the A/B
+// test under the address of the design the visitor has (/design-b/lighthouse/
+// for design B). That is how the dashboard compares the two designs: by page.
+// See src/lib/homeVariant.ts.
 export const reportedUrl = (raw: string): string => {
-  const canonical = canonicalUrl(raw);
+  const canonical = canonicalUrl(minimalUrl(raw));
   try {
     const url = new URL(canonical);
     if (!isTestPath(url.pathname)) return canonical;
@@ -50,6 +92,25 @@ export const reportedUrl = (raw: string): string => {
     return canonical;
   }
 };
+
+const sameHost = (a: string, b: string): boolean => {
+  try {
+    return new URL(a).host === new URL(b).host;
+  } catch {
+    return false;
+  }
+};
+
+// The referrer of an event. When the visitor came from one of our own pages by
+// a plain link (the footer, the navigation), the browser gives that page's
+// whole address, query string included, so it gets the same cut as the page
+// address. A referrer from another site stays as it is: Plausible needs it for
+// the sources, and browsers cut it to the origin by default.
+export const reportedReferrer = (
+  referrer: string | null | undefined,
+  page: string,
+): string | null | undefined =>
+  referrer && sameHost(referrer, page) ? minimalUrl(referrer) : referrer;
 
 // Analytics must never be able to break the site. The tracker measures
 // scroll depth with ResizeObserver, so it only starts where that exists (every
@@ -73,7 +134,14 @@ try {
       // Plausible shows custom properties only on its Business plan, so the
       // design is also in the address of the event (reportedUrl).
       customProperties: () => homeVariantProps(),
-      transformRequest: (payload) => ({ ...payload, u: reportedUrl(payload.u) }),
+      // Every event passes here on its way out: pageviews, custom events, and
+      // through their pageview the engagement events (the tracker sends those
+      // with the address of the last pageview as it left this function).
+      transformRequest: (payload) => ({
+        ...payload,
+        u: reportedUrl(payload.u),
+        r: reportedReferrer(payload.r, payload.u),
+      }),
     });
     ready = true;
   }

@@ -13,10 +13,15 @@ const { init, initCalls, track } = vi.hoisted(() => {
 });
 vi.mock("@plausible-analytics/tracker", () => ({ init, track }));
 
-import { canonicalUrl, reportedUrl, trackDownload, trackEvent } from "./plausible";
+import { canonicalUrl, minimalUrl, reportedReferrer, reportedUrl, trackDownload, trackEvent } from "./plausible";
 import { HOME_TEST, HOME_VARIANT_STORAGE_KEY } from "./homeVariant";
 
-type Transform = (payload: Record<string, string>) => { u: string };
+type Transform = (payload: Record<string, string | null>) => { u: string; r?: string | null };
+
+// A link that fills the purchase form of the Lighthouse page (useLighthousePage).
+const PREFILLED =
+  "https://letpeople.work/lighthouse?name=Ada%20Lovelace&email=ada%40example.com&organization=Engines&validFrom=2027-01-15#lighthouse-license";
+const PERSONAL = ["Ada", "Lovelace", "ada%40example.com", "ada@example.com", "example.com", "Engines", "2027-01-15"];
 
 describe("analytics wrapper", () => {
   const wasRunning = HOME_TEST.running;
@@ -54,8 +59,11 @@ describe("analytics wrapper", () => {
 
     window.localStorage.setItem(HOME_VARIANT_STORAGE_KEY, "b");
     expect(
-      transformRequest({ n: "pageview", u: "https://letpeople.work/lighthouse?for=portfolio#downloads" }).u,
-    ).toBe("https://letpeople.work/design-b/lighthouse/?for=portfolio#downloads");
+      transformRequest({
+        n: "pageview",
+        u: "https://letpeople.work/lighthouse?for=portfolio&utm_source=newsletter#downloads",
+      }).u,
+    ).toBe("https://letpeople.work/design-b/lighthouse/?utm_source=newsletter");
     expect(reportedUrl("https://letpeople.work/")).toBe("https://letpeople.work/design-b/");
     // A page with one design keeps its address, also for a visitor on B.
     expect(reportedUrl("https://letpeople.work/budget")).toBe("https://letpeople.work/budget/");
@@ -66,6 +74,66 @@ describe("analytics wrapper", () => {
     // A preview by ?home= link is in neither design.
     window.localStorage.setItem(HOME_VARIANT_STORAGE_KEY, "b:link");
     expect(reportedUrl("https://letpeople.work/lighthouse/")).toBe("https://letpeople.work/preview-b/lighthouse/");
+    // The preview link itself: ?home=b has done its work and does not go out.
+    expect(transformRequest({ n: "pageview", u: "https://letpeople.work/lighthouse/?home=b" }).u).toBe(
+      "https://letpeople.work/preview-b/lighthouse/",
+    );
+  });
+
+  it("sends nothing of a prefilled purchase link: no name, email, organization or validFrom", () => {
+    const { transformRequest } = initCalls[0][0] as { transformRequest: Transform };
+    HOME_TEST.running = true;
+
+    window.localStorage.setItem(HOME_VARIANT_STORAGE_KEY, "a");
+    expect(transformRequest({ n: "pageview", u: PREFILLED }).u).toBe("https://letpeople.work/lighthouse/");
+
+    // The same for a custom event, and together with the address of design B.
+    window.localStorage.setItem(HOME_VARIANT_STORAGE_KEY, "b");
+    expect(transformRequest({ n: "Checkout started", u: PREFILLED }).u).toBe(
+      "https://letpeople.work/design-b/lighthouse/",
+    );
+
+    // Nothing of the person is left anywhere in what goes out, the referrer
+    // included (a plain link from the prefilled page to another of our pages).
+    const sent = JSON.stringify(
+      transformRequest({ n: "pageview", u: PREFILLED, r: PREFILLED, d: "letpeople.work" }),
+    );
+    for (const value of PERSONAL) expect(sent).not.toContain(value);
+  });
+
+  it("keeps the parameters Plausible reads for sources and campaigns, and only those", () => {
+    const { transformRequest } = initCalls[0][0] as { transformRequest: Transform };
+    const campaign =
+      "utm_source=newsletter&utm_medium=email&utm_campaign=year-end&utm_content=button&utm_term=forecast&ref=partner&source=linkedin";
+
+    expect(
+      transformRequest({ n: "pageview", u: `https://letpeople.work/budget?email=ada%40example.com&${campaign}&token=abc` }).u,
+    ).toBe(`https://letpeople.work/budget/?${campaign}`);
+
+    // Not a list of forbidden names: whatever is not on the list goes.
+    expect(minimalUrl("https://letpeople.work/sizing-poker/?anything=1&UTM_SOURCE=x&e-mail=ada%40example.com")).toBe(
+      "https://letpeople.work/sizing-poker/",
+    );
+    // The hash goes too; Plausible does not use it without hash-based routing.
+    expect(minimalUrl("https://letpeople.work/ai/?ref=partner#email=ada@example.com")).toBe(
+      "https://letpeople.work/ai/?ref=partner",
+    );
+    // An address that cannot be read is cut where the query or the hash starts.
+    expect(minimalUrl("not an address?email=ada%40example.com#x")).toBe("not an address");
+  });
+
+  it("cuts the referrer the same way when it is one of our own pages, and leaves other sites alone", () => {
+    const { transformRequest } = initCalls[0][0] as { transformRequest: Transform };
+    const page = "https://letpeople.work/sizing-poker";
+
+    expect(transformRequest({ n: "pageview", u: page, r: PREFILLED }).r).toBe("https://letpeople.work/lighthouse");
+    expect(reportedReferrer("https://letpeople.work/budget?utm_source=newsletter&name=Ada", page)).toBe(
+      "https://letpeople.work/budget?utm_source=newsletter",
+    );
+    expect(transformRequest({ n: "pageview", u: page, r: "https://www.google.com/search?q=flow+metrics" }).r).toBe(
+      "https://www.google.com/search?q=flow+metrics",
+    );
+    expect(transformRequest({ n: "pageview", u: page, r: null }).r).toBeNull();
   });
 
   it("reports every page under its own address once the test is switched off", () => {
