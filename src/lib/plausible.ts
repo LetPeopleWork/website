@@ -1,5 +1,5 @@
 import { init, track } from "@plausible-analytics/tracker";
-import { homeVariantProps } from "@/lib/homeVariant";
+import { chooseHomeVariant, homeVariantProps, isTestPath, reportedPath } from "@/lib/homeVariant";
 
 // Cookieless, EU-hosted web analytics (Plausible).
 //
@@ -33,6 +33,24 @@ export const canonicalUrl = (raw: string): string => {
   }
 };
 
+// What Plausible gets as the address of an event: the trailing-slash form,
+// and on the three pages of the A/B test the address of the design the
+// visitor has (/design-b/lighthouse/ for design B). That is how the dashboard
+// compares the two designs: by page. See src/lib/homeVariant.ts.
+export const reportedUrl = (raw: string): string => {
+  const canonical = canonicalUrl(raw);
+  try {
+    const url = new URL(canonical);
+    if (!isTestPath(url.pathname)) return canonical;
+    const path = reportedPath(url.pathname, chooseHomeVariant());
+    if (path === url.pathname) return canonical;
+    url.pathname = path;
+    return url.toString();
+  } catch {
+    return canonical;
+  }
+};
+
 // Analytics must never be able to break the site. The tracker measures
 // scroll depth with ResizeObserver, so it only starts where that exists (every
 // current browser; not jsdom), and any failure leaves tracking switched off.
@@ -49,11 +67,13 @@ try {
       // target="_blank".
       outboundLinks: false,
       fileDownloads: false,
-      // The home page A/B test: home_variant on every event of a visitor who
-      // is in the test, nothing for everyone else (src/lib/homeVariant.ts).
+      // The A/B test of the design: home_variant on every event of a visitor
+      // who is in the test, nothing for everyone else (src/lib/homeVariant.ts).
       // Not personal: it says which of two page designs the browser got.
+      // Plausible shows custom properties only on its Business plan, so the
+      // design is also in the address of the event (reportedUrl).
       customProperties: () => homeVariantProps(),
-      transformRequest: (payload) => ({ ...payload, u: canonicalUrl(payload.u) }),
+      transformRequest: (payload) => ({ ...payload, u: reportedUrl(payload.u) }),
     });
     ready = true;
   }

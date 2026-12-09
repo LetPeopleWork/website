@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { init, initCalls, track } = vi.hoisted(() => {
   // jsdom has no ResizeObserver; the wrapper only starts the tracker where it exists.
@@ -13,10 +13,18 @@ const { init, initCalls, track } = vi.hoisted(() => {
 });
 vi.mock("@plausible-analytics/tracker", () => ({ init, track }));
 
-import { canonicalUrl, trackDownload, trackEvent } from "./plausible";
+import { canonicalUrl, reportedUrl, trackDownload, trackEvent } from "./plausible";
+import { HOME_TEST, HOME_VARIANT_STORAGE_KEY } from "./homeVariant";
+
+type Transform = (payload: Record<string, string>) => { u: string };
 
 describe("analytics wrapper", () => {
+  const wasRunning = HOME_TEST.running;
   beforeEach(() => track.mockClear());
+  afterEach(() => {
+    HOME_TEST.running = wasRunning;
+    window.localStorage.clear();
+  });
 
   it("initialises the official tracker once, with automatic pageviews and engagement", () => {
     expect(initCalls).toHaveLength(1);
@@ -34,12 +42,37 @@ describe("analytics wrapper", () => {
   });
 
   it("applies the canonical URL to outgoing events, engagement included", () => {
-    const { transformRequest } = initCalls[0][0] as {
-      transformRequest: (payload: Record<string, string>) => { u: string };
-    };
-    expect(transformRequest({ n: "engagement", u: "https://letpeople.work/ai", d: "letpeople.work" }).u).toBe(
-      "https://letpeople.work/ai/",
-    );
+    const { transformRequest } = initCalls[0][0] as { transformRequest: Transform };
+    expect(
+      transformRequest({ n: "engagement", u: "https://letpeople.work/sizing-poker", d: "letpeople.work" }).u,
+    ).toBe("https://letpeople.work/sizing-poker/");
+  });
+
+  it("reports a page of the A/B test under the address of the design the visitor has", () => {
+    const { transformRequest } = initCalls[0][0] as { transformRequest: Transform };
+    HOME_TEST.running = true;
+
+    window.localStorage.setItem(HOME_VARIANT_STORAGE_KEY, "b");
+    expect(
+      transformRequest({ n: "pageview", u: "https://letpeople.work/lighthouse?for=portfolio#downloads" }).u,
+    ).toBe("https://letpeople.work/design-b/lighthouse/?for=portfolio#downloads");
+    expect(reportedUrl("https://letpeople.work/")).toBe("https://letpeople.work/design-b/");
+    // A page with one design keeps its address, also for a visitor on B.
+    expect(reportedUrl("https://letpeople.work/budget")).toBe("https://letpeople.work/budget/");
+
+    window.localStorage.setItem(HOME_VARIANT_STORAGE_KEY, "a");
+    expect(reportedUrl("https://letpeople.work/ai")).toBe("https://letpeople.work/ai/");
+
+    // A preview by ?home= link is in neither design.
+    window.localStorage.setItem(HOME_VARIANT_STORAGE_KEY, "b:link");
+    expect(reportedUrl("https://letpeople.work/lighthouse/")).toBe("https://letpeople.work/preview-b/lighthouse/");
+  });
+
+  it("reports every page under its own address once the test is switched off", () => {
+    HOME_TEST.running = false;
+    window.localStorage.setItem(HOME_VARIANT_STORAGE_KEY, "b");
+
+    expect(reportedUrl("https://letpeople.work/lighthouse")).toBe("https://letpeople.work/lighthouse/");
   });
 
   it("sends custom event properties as strings, as the tracker requires", () => {

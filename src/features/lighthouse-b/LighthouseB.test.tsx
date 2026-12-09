@@ -173,6 +173,44 @@ describe("Lighthouse page B (the beam)", () => {
     ANCHOR_IDS.forEach((id) => expect(byId(id)).toBeInTheDocument());
   });
 
+  it.each([
+    ["A", <Lighthouse key="a" />],
+    ["B", <LighthouseB key="b" />],
+  ])("page %s says once, and not as a click, that the visitor got as far as the price", (_name, element) => {
+    // An observer that the test can tell what came into view. Like the
+    // browser, it says nothing more after disconnect().
+    const watched: { target: Element; inView: (yes: boolean) => void }[] = [];
+    class Watcher extends NoopObserver {
+      private live = true;
+      private readonly report: (entries: { isIntersecting: boolean }[]) => void;
+      constructor(report: (entries: { isIntersecting: boolean }[]) => void) {
+        super();
+        this.report = report;
+      }
+      observe(target?: Element) {
+        if (!target) return;
+        watched.push({ target, inView: (yes) => this.live && this.report([{ isIntersecting: yes }]) });
+      }
+      disconnect() {
+        this.live = false;
+      }
+    }
+    vi.stubGlobal("IntersectionObserver", Watcher);
+    const seen = () => trackEvent.mock.calls.filter(([name]) => name === "Pricing seen");
+
+    show(element);
+    const pricing = watched.filter(({ target }) => target.id === "lighthouse-premium");
+    expect(pricing).toHaveLength(1);
+
+    pricing[0].inView(false);
+    expect(seen()).toEqual([]);
+
+    pricing[0].inView(true);
+    pricing[0].inView(true);
+    // interactive: false keeps it out of the bounce rate.
+    expect(seen()).toEqual([["Pricing seen", undefined, { interactive: false }]]);
+  });
+
   it("uses each id once", () => {
     showB();
     const ids = [...document.querySelectorAll("[id]")].map((element) => element.id);

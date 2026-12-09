@@ -10,21 +10,33 @@
 // names say "home" because the test started with the home page; the stored key
 // and the Plausible property keep those names, so earlier data stays valid.
 //
+// THE TEST RUNS since 9 Dec 2026 (Peter: "activate the A/B test", measured
+// "for a period of 2 weeks", so to 23 Dec 2026). It does not stop on its own.
+//
 // HOW THE TEST IS SWITCHED
-// - HOME_TEST.running = false (now): every visitor gets A. B shows only for a
-//   visitor who opens a link with ?home=b (on any page), and stays for that
-//   visitor until a link with ?home=a.
-// - HOME_TEST.running = true: a new visitor who opens one of the three pages
-//   gets A or B by chance (shareB), and keeps it on later visits
+// - HOME_TEST.running = true (now): a new visitor who opens one of the three
+//   pages gets A or B by chance (shareB), and keeps it on later visits
 //   (localStorage, no cookie, nothing personal).
-// - Set it back to false to stop: everyone who got B by chance is on A again.
+// - HOME_TEST.running = false: every visitor gets A, also everyone who got B
+//   by chance. B shows only for a visitor who opens a link with ?home=b (on
+//   any page), and stays for that visitor until a link with ?home=a.
 //
 // HOW IT IS MEASURED
-// Every Plausible event of a visitor in the test carries the custom property
-// home_variant = "a" or "b" (see src/lib/plausible.ts). A visitor who came by
-// a ?home= link carries "a-link" or "b-link", so previews and forwarded links
-// do not count in the test. Add home_variant as a custom property in the
-// Plausible site settings, then filter the goals by it.
+// By the page address that Plausible gets (reportedPath below, used in
+// src/lib/plausible.ts). Our Plausible plan has no custom properties (they
+// need the Business plan), but every plan can filter by page:
+//   design A       /                /lighthouse/                /ai/
+//   design B       /design-b/       /design-b/lighthouse/       /design-b/ai/
+//   ?home= links   /preview-a/...   /preview-b/...   (not part of the test)
+// So in the dashboard, filter by page /lighthouse/ and by page
+// /design-b/lighthouse/ and compare visitors, bounce rate, time on page,
+// scroll depth and the goals. Only the three pages of the test get another
+// address; the address in the browser does not change.
+//
+// Every event of a visitor in the test also carries the custom property
+// home_variant = "a" or "b" ("a-link" or "b-link" for a ?home= link). It shows
+// in Plausible only on the Business plan, with home_variant added in the site
+// settings.
 
 export type HomeVariant = "a" | "b";
 export type HomeSource = "test" | "link" | "default";
@@ -35,7 +47,7 @@ export interface HomeChoice {
 
 export const HOME_TEST = {
   /** false: everyone gets A, and B is reachable only with ?home=b. */
-  running: false as boolean,
+  running: true as boolean,
   /** Share of new visitors who get B while the test runs (0 to 1). */
   shareB: 0.5,
 };
@@ -108,11 +120,34 @@ export const isTestPath = (pathname: string): boolean => {
   return (TEST_PATHS as readonly string[]).includes(path);
 };
 
+/** The address prefix of a design in Plausible; "" is the page's own address. */
+const reportPrefix = ({ variant, source }: HomeChoice): string => {
+  if (source === "link") return `/preview-${variant}`;
+  if (source === "test" && variant === "b") return "/design-b";
+  return "";
+};
+
+/**
+ * The page address that Plausible gets for a page of the test: design B and
+ * the ?home= previews under their own addresses, so the dashboard can compare
+ * the designs by page. Every other page keeps its address.
+ */
+export const reportedPath = (pathname: string, choice: HomeChoice): string => {
+  if (!isTestPath(pathname)) return pathname;
+  const prefix = reportPrefix(choice);
+  return `${prefix}${pathname}`;
+};
+
+// A browser that refuses localStorage (storage blocked, some private windows):
+// the choice is kept here, so the page and all its events agree until the page
+// is loaded again. Without it each question would draw a new design.
+let unsaved: string | null = null;
+
 const readStored = (): string | null => {
   try {
-    return window.localStorage.getItem(HOME_VARIANT_STORAGE_KEY);
+    return window.localStorage.getItem(HOME_VARIANT_STORAGE_KEY) ?? unsaved;
   } catch {
-    return null;
+    return unsaved;
   }
 };
 
@@ -133,8 +168,10 @@ export const chooseHomeVariant = (): HomeChoice => {
   if (store !== undefined) {
     try {
       window.localStorage.setItem(HOME_VARIANT_STORAGE_KEY, store);
+      unsaved = null;
     } catch {
-      // Private windows: the choice holds for this page view, which is enough.
+      // No storage: the choice holds until the page is loaded again.
+      unsaved = store;
     }
   }
   return choice;

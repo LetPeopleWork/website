@@ -20,15 +20,16 @@ const openHome = (search = "") => {
 };
 
 describe("the home page and its A/B switch", () => {
+  const wasRunning = HOME_TEST.running;
   afterEach(() => {
     window.localStorage.clear();
     window.history.replaceState(null, "", "/");
-    HOME_TEST.running = false;
+    HOME_TEST.running = wasRunning;
     vi.restoreAllMocks();
   });
 
   it("shows page A to everyone while the test is switched off", () => {
-    expect(HOME_TEST.running).toBe(false);
+    HOME_TEST.running = false;
     openHome();
     expect(screen.getByTestId("hero-subhead")).toBeInTheDocument();
     expect(screen.queryByTestId("home-b")).toBeNull();

@@ -52,6 +52,9 @@ export function paymentResultFromSearch(search: string): PaymentResult {
 	return { show: false, type: "success", title: "", description: "" };
 }
 
+// The section with the prices; it has this id in both designs.
+export const PRICING_SECTION_ID = "lighthouse-premium";
+
 export interface PurchaseFormValues {
 	name: string;
 	email: string;
@@ -133,6 +136,26 @@ export const useLighthousePage = () => {
 			const newUrl = window.location.pathname;
 			window.history.replaceState({}, document.title, newUrl);
 		}, 1000); // Increased delay to ensure dialog shows
+	}, []);
+
+	// "Pricing seen": the section with the prices came into view, once per
+	// visit to the page. The same event for both designs, so the A/B test can
+	// say how many visitors get as far as the price (src/lib/homeVariant.ts).
+	// Not a click, so it must not count as one for the bounce rate.
+	useEffect(() => {
+		const pricing = document.getElementById(PRICING_SECTION_ID);
+		if (!pricing || typeof IntersectionObserver === "undefined") return;
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (!entries.some((entry) => entry.isIntersecting)) return;
+				observer.disconnect();
+				trackEvent("Pricing seen", undefined, { interactive: false });
+			},
+			// A fifth of the screen must show it; a first line at the edge is not "seen".
+			{ rootMargin: "0px 0px -20% 0px" },
+		);
+		observer.observe(pricing);
+		return () => observer.disconnect();
 	}, []);
 
 	// Handle anchor navigation

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { functions: { invoke: vi.fn() } } }));
 
 import App from "./App";
+import { HOME_TEST } from "@/lib/homeVariant";
 
 // Which design a visitor gets on /lighthouse and /ai. The rule itself is tested
 // in src/lib/homeVariant.test.ts; this checks that the routes follow it.
@@ -24,6 +25,7 @@ const open = (url: string) => {
 const LOAD = { timeout: 15000 };
 
 describe("the A/B switch on the Lighthouse page and the AI page", () => {
+  const wasRunning = HOME_TEST.running;
   beforeEach(() => {
     window.localStorage.clear();
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, json: async () => ({}) }));
@@ -44,6 +46,8 @@ describe("the A/B switch on the Lighthouse page and the AI page", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    HOME_TEST.running = wasRunning;
     window.localStorage.clear();
     window.history.pushState(null, "", "/");
   });
@@ -52,11 +56,28 @@ describe("the A/B switch on the Lighthouse page and the AI page", () => {
     ["/lighthouse", "lighthouse-b"],
     ["/ai", "ai-b"],
   ])("shows the current page on %s while the test is off", async (url, testIdOfB) => {
+    HOME_TEST.running = false;
     open(url);
 
     expect(await screen.findByRole("heading", { level: 1 }, LOAD)).toBeInTheDocument();
     expect(screen.queryByTestId(testIdOfB)).not.toBeInTheDocument();
   }, 20000);
+
+  it("gives a new visitor of /lighthouse one of the two designs by chance while the test runs", async () => {
+    HOME_TEST.running = true;
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.1);
+    open("/lighthouse");
+    expect(await screen.findByTestId("lighthouse-b", {}, LOAD)).toBeInTheDocument();
+    cleanup();
+
+    // The next new visitor draws the other half.
+    window.localStorage.clear();
+    random.mockReturnValue(0.9);
+    open("/lighthouse");
+
+    expect(await screen.findByRole("heading", { level: 1 }, LOAD)).toBeInTheDocument();
+    expect(screen.queryByTestId("lighthouse-b")).not.toBeInTheDocument();
+  }, 30000);
 
   it.each([
     ["/lighthouse?home=b", "lighthouse-b"],

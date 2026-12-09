@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   HOME_TEST,
   HOME_VARIANT_STORAGE_KEY,
@@ -7,7 +7,9 @@ import {
   homeVariantProps,
   isTestPath,
   parseStoredChoice,
+  reportedPath,
   variantFromSearch,
+  type HomeChoice,
   type HomeDecisionInput,
 } from "./homeVariant";
 
@@ -90,6 +92,34 @@ describe("home page A/B rule", () => {
   });
 });
 
+describe("the page address that Plausible gets", () => {
+  const inTest = (variant: "a" | "b"): HomeChoice => ({ variant, source: "test" });
+  const byLink = (variant: "a" | "b"): HomeChoice => ({ variant, source: "link" });
+
+  it.each([
+    ["/", "/design-b/"],
+    ["/lighthouse/", "/design-b/lighthouse/"],
+    ["/ai/", "/design-b/ai/"],
+  ])("reports %s of a visitor who got design B as %s", (path, reported) => {
+    expect(reportedPath(path, inTest("b"))).toBe(reported);
+  });
+
+  it("leaves design A, and a visitor outside the test, at the address of the page", () => {
+    expect(reportedPath("/lighthouse/", inTest("a"))).toBe("/lighthouse/");
+    expect(reportedPath("/", { variant: "a", source: "default" })).toBe("/");
+  });
+
+  it("keeps the previews by ?home= link out of both designs", () => {
+    expect(reportedPath("/lighthouse/", byLink("b"))).toBe("/preview-b/lighthouse/");
+    expect(reportedPath("/", byLink("a"))).toBe("/preview-a/");
+  });
+
+  it("changes no page that has one design", () => {
+    expect(reportedPath("/budget/", inTest("b"))).toBe("/budget/");
+    expect(reportedPath("/sizing-poker/", byLink("b"))).toBe("/sizing-poker/");
+  });
+});
+
 describe("home page A/B in the browser", () => {
   const wasRunning = HOME_TEST.running;
   afterEach(() => {
@@ -98,11 +128,36 @@ describe("home page A/B in the browser", () => {
     window.history.replaceState(null, "", "/");
   });
 
-  it("ships switched off: no visitor gets B by chance", () => {
-    expect(HOME_TEST.running).toBe(false);
+  it("runs: half of the new visitors get B (Peter, 9 Dec 2026)", () => {
+    expect(HOME_TEST.running).toBe(true);
+    expect(HOME_TEST.shareB).toBe(0.5);
+  });
+
+  it("gives everyone A, stores nothing and tags nothing once it is switched off", () => {
+    HOME_TEST.running = false;
     expect(chooseHomeVariant()).toEqual({ variant: "a", source: "default" });
     expect(window.localStorage.getItem(HOME_VARIANT_STORAGE_KEY)).toBeNull();
     expect(homeVariantProps()).toEqual({});
+  });
+
+  it("keeps one design for the page and its events in a browser that refuses storage", async () => {
+    // Its own copy of the module, so what it remembers stays out of the other tests.
+    vi.resetModules();
+    const fresh = await import("./homeVariant");
+    fresh.HOME_TEST.running = true;
+    const refuse = () => {
+      throw new Error("storage is blocked");
+    };
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(refuse);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(refuse);
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.1);
+
+    expect(fresh.chooseHomeVariant()).toEqual({ variant: "b", source: "test" });
+    random.mockReturnValue(0.9); // A new draw would give A.
+    expect(fresh.chooseHomeVariant()).toEqual({ variant: "b", source: "test" });
+    expect(fresh.homeVariantProps()).toEqual({ home_variant: "b" });
+
+    vi.restoreAllMocks();
   });
 
   it("stores a link choice and marks its events as a link, not as the test", () => {
