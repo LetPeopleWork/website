@@ -9,6 +9,7 @@ export const LIGHTHOUSE_GITHUB_RELEASES_URL = `${LIGHTHOUSE_GITHUB_REPO_URL}/rel
 export const LIGHTHOUSE_DOCS_URL = "https://docs.lighthouse.letpeople.work";
 export const LIGHTHOUSE_SERVER_DOCS_URL = `${LIGHTHOUSE_DOCS_URL}/Installation/server.html`;
 export const LIGHTHOUSE_HELM_DOCS_URL = `${LIGHTHOUSE_DOCS_URL}/Installation/kubernetes.html`;
+export const LIGHTHOUSE_DECLARATION_OF_CONFORMITY_URL = `${LIGHTHOUSE_DOCS_URL}/compliance/declaration-of-conformity.html`;
 
 // The quick-start from the Kubernetes docs: bundled Postgres, no Ingress. It
 // generates the encryption key inline, as the docs do; production installs

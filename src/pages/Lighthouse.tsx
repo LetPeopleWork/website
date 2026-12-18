@@ -12,6 +12,7 @@ import LighthouseWhatsNew from "@/components/LighthouseWhatsNew";
 import TrialRequestDialog from "@/features/trial/components/TrialRequestDialog";
 import { LIGHTHOUSE_GITHUB_RELEASES_URL } from "@/lib/lighthouseDownloads";
 import QuickDownloadBar from "@/components/QuickDownloadBar";
+import CeConformityNote from "@/components/CeConformityNote";
 import FilmLightbox from "@/features/film/components/FilmLightbox";
 import ForecastShot from "@/features/lighthouse-page/ForecastShot";
 import { CALL_LABEL, CALL_URL } from "@/lib/contact";
@@ -526,6 +527,8 @@ const Lighthouse = () => {
 							</a>
 						</p>
 					)}
+
+					<CeConformityNote />
 
 					{/* Free onboarding offer */}
 					<div className="max-w-3xl mx-auto mt-12 rounded-2xl border border-primary/20 bg-accent/40 p-8 text-center">
