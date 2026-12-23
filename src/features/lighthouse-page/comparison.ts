@@ -92,6 +92,10 @@ export const COMPARISON_GROUPS: ComparisonGroup[] = [
 		title: "Paid-tier Features",
 		rows: [
 			{
+				feature: { label: "Three or more levels", tooltip: "Add as many levels as you need above your Teams and Portfolios and name them in your own words. Forecasts, Deliveries, metrics and reports work on every one of them. Two levels are free." },
+				community: false, self: true, enterprise: true,
+			},
+			{
 				feature: { label: "Authentication & RBAC", tooltip: "Secure your Lighthouse instance with any OIDC-compatible identity provider (Microsoft Entra, Google, Keycloak, Auth0, etc.) and control access with Role Based Access Control across four roles and SSO group mappings, including rules that reach all Teams and Portfolios at once. For server installs (Docker, Kubernetes); not available in the standalone desktop apps." },
 				community: false, self: true, enterprise: true,
 			},
