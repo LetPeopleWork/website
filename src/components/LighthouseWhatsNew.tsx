@@ -23,6 +23,14 @@ type Item = {
 // https://github.com/LetPeopleWork/Lighthouse/releases
 const ITEMS: Item[] = [
   {
+    tag: "Reporting",
+    title: "Choose what a report shows",
+    description:
+      "A Then & Now report showed every number it had, too much for somebody who only wants to know whether the change worked. Pick the numbers, order the sections for your meeting, and print the notes in the PDF.",
+    version: "v26.12.28.6",
+    released: "2026-12-28",
+  },
+  {
     tag: "Hierarchy",
     title: "As many levels as your organization has",
     description:
@@ -208,7 +216,7 @@ const ITEMS: Item[] = [
 // Every published Lighthouse release since May 2026, newest first. Add the
 // date of each new release here, together with its card above.
 const RELEASE_DATES: string[] = [
-  "2026-12-23", "2026-11-28", "2026-11-15", "2026-11-08", "2026-11-01", "2026-10-25", "2026-10-19", "2026-10-16", "2026-10-10", "2026-10-03", "2026-09-24", "2026-09-20", "2026-09-09", "2026-09-01",
+  "2026-12-28", "2026-12-23", "2026-11-28", "2026-11-15", "2026-11-08", "2026-11-01", "2026-10-25", "2026-10-19", "2026-10-16", "2026-10-10", "2026-10-03", "2026-09-24", "2026-09-20", "2026-09-09", "2026-09-01",
   "2026-08-31", "2026-08-14", "2026-08-08", "2026-08-03", "2026-08-01",
   "2026-07-26", "2026-07-12", "2026-07-03", "2026-06-16", "2026-06-12",
   "2026-06-07", "2026-05-29", "2026-05-24", "2026-05-19", "2026-05-14",

@@ -10,16 +10,16 @@ const cardTitles = () =>
 
 describe("Lighthouse What's New", () => {
   it("opens on the last 90 days, newest first with each card's release date", () => {
-    render(<LighthouseWhatsNew now={at("2026-12-23")} />);
+    render(<LighthouseWhatsNew now={at("2026-12-28")} />);
 
     expect(screen.getByRole("button", { name: "Last 90 days" })).toHaveAttribute("aria-pressed", "true");
-    expect(cardTitles()[0]).toBe("As many levels as your organization has");
-    expect(cardTitles()[1]).toBe("Connecting is one thing, configuring another");
+    expect(cardTitles()[0]).toBe("Choose what a report shows");
+    expect(cardTitles()[1]).toBe("As many levels as your organization has");
     expect(screen.queryByText("Next release")).toBeNull();
-    expect(screen.getAllByText("23 Dec 2026")).toHaveLength(2);
-    expect(screen.getAllByRole("link", { name: /v26\.12\.23\.1/ })[0]).toHaveAttribute(
+    expect(screen.getAllByText("28 Dec 2026")).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: /v26\.12\.28\.6/ })[0]).toHaveAttribute(
       "href",
-      "https://github.com/LetPeopleWork/Lighthouse/releases/tag/v26.12.23.1",
+      "https://github.com/LetPeopleWork/Lighthouse/releases/tag/v26.12.28.6",
     );
   });
 
@@ -58,25 +58,25 @@ describe("Lighthouse What's New", () => {
   });
 
   it("counts the releases inside the chosen range", async () => {
-    render(<LighthouseWhatsNew now={at("2026-12-23")} />);
+    render(<LighthouseWhatsNew now={at("2026-12-28")} />);
     const count = screen.getByTestId("whats-new-release-count");
     expect(count).toHaveTextContent("11 releases in the last 90 days.");
 
     await userEvent.click(screen.getByRole("button", { name: "Last 30 days" }));
-    expect(count).toHaveTextContent("2 releases in the last 30 days.");
+    expect(count).toHaveTextContent("3 releases in the last 30 days.");
 
     await userEvent.click(screen.getByRole("button", { name: "All" }));
-    expect(count).toHaveTextContent("30 releases since May 2026.");
+    expect(count).toHaveTextContent("31 releases since May 2026.");
   });
 
   it("narrows the cards to the last 30 days", async () => {
-    render(<LighthouseWhatsNew now={at("2026-12-23")} />);
+    render(<LighthouseWhatsNew now={at("2026-12-28")} />);
     await userEvent.click(screen.getByRole("button", { name: "Last 30 days" }));
 
     expect(cardTitles()).toEqual([
+      "Choose what a report shows",
       "As many levels as your organization has",
       "Connecting is one thing, configuring another",
-      "Did we keep our promise?",
     ]);
   });
 
