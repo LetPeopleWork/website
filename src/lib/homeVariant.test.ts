@@ -197,3 +197,96 @@ describe("home page A/B in the browser", () => {
     expect(chooseHomeVariant()).toEqual(first);
   });
 });
+
+describe("the event for each new person in the test (Peter, 30 Dec 2026)", () => {
+  // Each test gets its own copy of the module, so a draw of one test is not
+  // delivered in the next.
+  const fresh = async () => {
+    vi.resetModules();
+    const mod = await import("./homeVariant");
+    mod.HOME_TEST.running = true;
+    return mod;
+  };
+  const later = () => new Promise((resolve) => setTimeout(resolve, 0));
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.localStorage.clear();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("announces a new draw once, after the call that made it", async () => {
+    const mod = await fresh();
+    const listener = vi.fn();
+    mod.onTestAssigned(listener);
+
+    const first = mod.chooseHomeVariant();
+    for (let i = 0; i < 3; i += 1) mod.chooseHomeVariant();
+    // Not during the call: the pageview that caused the draw goes out first.
+    expect(listener).not.toHaveBeenCalled();
+    await later();
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith(first);
+  });
+
+  it("announces nothing for a returning visitor, a ?home= link, a page with one design or a test that is off", async () => {
+    const mod = await fresh();
+    const listener = vi.fn();
+    mod.onTestAssigned(listener);
+
+    window.localStorage.setItem(HOME_VARIANT_STORAGE_KEY, "b");
+    mod.chooseHomeVariant();
+    window.localStorage.clear();
+
+    window.history.replaceState(null, "", "/?home=a");
+    mod.chooseHomeVariant();
+    window.localStorage.clear();
+
+    window.history.replaceState(null, "", "/budget");
+    mod.chooseHomeVariant();
+
+    window.history.replaceState(null, "", "/lighthouse");
+    mod.HOME_TEST.running = false;
+    mod.chooseHomeVariant();
+
+    await later();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("delivers a draw that came before the listener, once", async () => {
+    const mod = await fresh();
+    vi.spyOn(Math, "random").mockReturnValue(0.1);
+    mod.chooseHomeVariant();
+
+    const listener = vi.fn();
+    mod.onTestAssigned(listener);
+    mod.onTestAssigned(listener);
+    await later();
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith({ variant: "b", source: "test" });
+  });
+
+  it("announces once per page load in a browser that refuses storage", async () => {
+    const mod = await fresh();
+    const refuse = () => {
+      throw new Error("storage is blocked");
+    };
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(refuse);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(refuse);
+    const listener = vi.fn();
+    mod.onTestAssigned(listener);
+
+    mod.chooseHomeVariant();
+    mod.chooseHomeVariant();
+    await later();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the page working when the listener fails", async () => {
+    const mod = await fresh();
+    mod.onTestAssigned(() => {
+      throw new Error("tracker failed");
+    });
+    expect(() => mod.chooseHomeVariant()).not.toThrow();
+    await later();
+  });
+});

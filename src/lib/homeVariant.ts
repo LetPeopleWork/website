@@ -11,7 +11,10 @@
 // and the Plausible property keep those names, so earlier data stays valid.
 //
 // THE TEST RUNS since 9 Dec 2026 (Peter: "activate the A/B test", measured
-// "for a period of 2 weeks", so to 23 Dec 2026). It does not stop on its own.
+// "for a period of 2 weeks", so to 23 Dec 2026). The first analysis on
+// 30 Dec 2026 found too few visitors for a result, and Peter chose to let it
+// run longer: planned end 28 Feb 2027, a first look on 31 Jan 2027. It does
+// not stop on its own.
 //
 // HOW THE TEST IS SWITCHED
 // - HOME_TEST.running = true (now): a new visitor who opens one of the three
@@ -32,6 +35,14 @@
 // /design-b/lighthouse/ and compare visitors, bounce rate, time on page,
 // scroll depth and the goals. Only the three pages of the test get another
 // address; the address in the browser does not change.
+//
+// Plausible counts a person again on each new day, so its visitors per design
+// are visits by day, and a few people who come back often can make one design
+// look bigger. So the test also sends the event "Test assigned" once per
+// person (per browser), when the design is drawn (onTestAssigned below). The
+// goal "Test assigned", split by page, counts the people per design; the
+// share of people on B is the check that the split is equal (Peter,
+// 30 Dec 2026: "make sure that this is equally distributed").
 //
 // Every event of a visitor in the test also carries the custom property
 // home_variant = "a" or "b" ("a-link" or "b-link" for a ?home= link). It shows
@@ -151,6 +162,37 @@ const readStored = (): string | null => {
   }
 };
 
+type AssignedListener = (choice: HomeChoice) => void;
+let assignedListener: AssignedListener | null = null;
+// A draw that came before a listener: within one page load there is at most
+// one, because the choice is kept after it (in storage or in `unsaved`).
+let pendingAssigned: HomeChoice | null = null;
+
+const announce = (listener: AssignedListener, choice: HomeChoice) => {
+  // Later, not now: the draw often happens while the tracker builds the
+  // pageview, and the pageview must go out first.
+  setTimeout(() => {
+    try {
+      listener(choice);
+    } catch {
+      // The test must never break the page.
+    }
+  }, 0);
+};
+
+/**
+ * Calls `listener` once for each new visitor that the test assigns (a draw by
+ * chance, not a ?home= link, not a returning visitor). A draw that came before
+ * the listener is delivered when the listener is set. `null` removes it.
+ */
+export const onTestAssigned = (listener: AssignedListener | null): void => {
+  assignedListener = listener;
+  if (listener && pendingAssigned) {
+    announce(listener, pendingAssigned);
+    pendingAssigned = null;
+  }
+};
+
 /**
  * The variant for this visitor, decided now if it is new. Safe to call often:
  * the answer comes from localStorage after the first call.
@@ -172,6 +214,10 @@ export const chooseHomeVariant = (): HomeChoice => {
     } catch {
       // No storage: the choice holds until the page is loaded again.
       unsaved = store;
+    }
+    if (choice.source === "test") {
+      if (assignedListener) announce(assignedListener, choice);
+      else pendingAssigned = choice;
     }
   }
   return choice;

@@ -165,6 +165,38 @@ describe("analytics wrapper", () => {
       props: { edition: "standalone", platform: "windows", format: "exe", source: "hero" },
     });
   });
+
+  it("sends 'Test assigned' once for a new person in the A/B test, not interactive, under the design's address", async () => {
+    const later = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const { transformRequest } = initCalls[0][0] as { transformRequest: Transform };
+    HOME_TEST.running = true;
+    await later();
+    track.mockClear();
+
+    const random = vi.spyOn(Math, "random").mockReturnValue(0.1);
+    window.history.replaceState(null, "", "/lighthouse");
+    // The draw happens while the first pageview is built.
+    expect(transformRequest({ n: "pageview", u: "https://letpeople.work/lighthouse" }).u).toBe(
+      "https://letpeople.work/design-b/lighthouse/",
+    );
+    reportedUrl("https://letpeople.work/lighthouse");
+    await later();
+    expect(track).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledWith("Test assigned", { interactive: false });
+    // The event itself goes out under the address of design B.
+    expect(transformRequest({ n: "Test assigned", u: "https://letpeople.work/lighthouse" }).u).toBe(
+      "https://letpeople.work/design-b/lighthouse/",
+    );
+
+    // Later events of the same person: the choice is stored, so no second event.
+    track.mockClear();
+    reportedUrl("https://letpeople.work/");
+    await later();
+    expect(track).not.toHaveBeenCalled();
+
+    random.mockRestore();
+    window.history.replaceState(null, "", "/");
+  });
 });
 
 describe("analytics wrapper without a browser that supports it", () => {

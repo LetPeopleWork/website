@@ -1,5 +1,5 @@
 import { init, track } from "@plausible-analytics/tracker";
-import { chooseHomeVariant, homeVariantProps, isTestPath, reportedPath } from "@/lib/homeVariant";
+import { chooseHomeVariant, homeVariantProps, isTestPath, onTestAssigned, reportedPath } from "@/lib/homeVariant";
 
 // Cookieless, EU-hosted web analytics (Plausible).
 //
@@ -157,6 +157,13 @@ const send = (name: string, options: Parameters<typeof track>[1]) => {
     // Swallowed on purpose: see above.
   }
 };
+
+// Once per person in the A/B test, when the design is drawn (homeVariant.ts).
+// It goes out with the address of the page, so the goal "Test assigned",
+// split by page, counts the people per design (/design-b/... is B). Not
+// interactive, so it leaves the bounce rate alone. A draw during the first
+// pageview, before this line ran, is delivered now.
+onTestAssigned(() => send("Test assigned", { interactive: false }));
 
 const toProps = (props?: Record<string, string | number | boolean>) =>
   props
