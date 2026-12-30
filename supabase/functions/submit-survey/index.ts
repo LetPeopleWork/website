@@ -1,6 +1,18 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.95.3";
+import {
+  createClient,
+  type SupabaseClient,
+} from "https://esm.sh/@supabase/supabase-js@2.95.3";
 import { readMailgunConfig, sendViaMailgun } from "../../_shared/mailgun.ts";
+import {
+  BUSY,
+  MAX_BODY_BYTES,
+  EMAIL_PATTERN,
+  UNAVAILABLE,
+  readJsonBody,
+  takeMailQuota,
+} from "../../_shared/publicForms.ts";
+import { notifyLimitReached } from "../../_shared/limitNotice.ts";
 import {
   TEAM_NOTIFICATION_RECIPIENT,
   notifyTeamDegradeOpen,
@@ -15,7 +27,6 @@ const corsHeaders = {
 
 const SURVEY_SOURCE = "user-survey";
 const TRIAL_LEAD_SOURCE = "user-survey-trial";
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface TrialOptIn {
   readonly email: string;
@@ -48,8 +59,14 @@ const parseTrial = (
   if (candidate.wantsTrial !== true) return null;
   const email = candidate.email;
   const organization = candidate.organization;
-  if (typeof email !== "string" || !EMAIL_PATTERN.test(email)) return false;
-  if (typeof organization !== "string" || organization.trim().length === 0) {
+  if (typeof email !== "string" || email.length > 254 || !EMAIL_PATTERN.test(email)) {
+    return false;
+  }
+  if (
+    typeof organization !== "string" ||
+    organization.trim().length === 0 ||
+    organization.trim().length > 200
+  ) {
     return false;
   }
   return { email, organization };
@@ -88,7 +105,6 @@ const notifyTeam = (payload: SurveyPayload): Promise<void> =>
     });
   });
 
-type SupabaseClient = ReturnType<typeof createClient>;
 
 const insertTrialLead = async (
   supabase: SupabaseClient,
@@ -109,19 +125,47 @@ const insertTrialLead = async (
   return true;
 };
 
+const respond = (body: unknown, status: number) =>
+  new Response(JSON.stringify(body), {
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    status,
+  });
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
+  if (req.method !== "POST") return respond({ error: "method" }, 405);
 
   try {
-    const payload = parsePayload(await req.json());
+    const read = await readJsonBody(req, MAX_BODY_BYTES["submit-survey"]);
+    const payload = read.ok ? parsePayload(read.body) : null;
     if (!payload) return refuse("Invalid survey payload");
 
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL") ?? "",
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
-    );
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!supabaseUrl || !serviceRoleKey) {
+      console.error("submit-survey: not configured");
+      return respond(UNAVAILABLE, 503);
+    }
+    const supabase = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false },
+    });
+
+    // Before anything is stored or sent: see supabase/_shared/publicForms.ts.
+    // The survey promises anonymity, so it is counted overall only: no code
+    // of the email or of the network address goes into the database.
+    const quota = await takeMailQuota(supabase, "submit-survey", {
+      email: null,
+      forwardedFor: null,
+      secret: serviceRoleKey,
+      onLastUnit: () => notifyLimitReached("submit-survey", (key) => Deno.env.get(key)),
+    });
+    if (quota === "busy") return respond(BUSY, 429);
+    if (quota === "error") {
+      console.error("submit-survey: quota check failed");
+      return respond(UNAVAILABLE, 503);
+    }
 
     const { error } = await supabase.from("responses").insert({
       source: payload.source,
@@ -131,7 +175,7 @@ serve(async (req) => {
       score: null,
       band: null,
     });
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(`insert: ${error.code ?? "unknown"}`);
 
     const trialRecorded = payload.trial
       ? await insertTrialLead(supabase, payload.trial)
@@ -139,15 +183,11 @@ serve(async (req) => {
 
     await notifyTeam(payload);
 
-    return new Response(JSON.stringify({ recorded: true, trialRecorded }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-      status: 200,
-    });
+    return respond({ recorded: true, trialRecorded }, 200);
   } catch (error) {
-    console.error("Error in submit-survey:", error);
-    return new Response(JSON.stringify({ error: (error as Error).message }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-      status: 500,
-    });
+    console.error("Error in submit-survey:", (error as Error).message);
+    // Generic on purpose: an upstream message can carry details of the
+    // database or of Mailgun.
+    return respond(UNAVAILABLE, 500);
   }
 });

@@ -6,6 +6,15 @@ import {
   renderResultsEmail,
 } from "../../_shared/resultsEmail.ts";
 import { readMailgunConfig, sendViaMailgun } from "../../_shared/mailgun.ts";
+import {
+  BUSY,
+  MAX_BODY_BYTES,
+  EMAIL_PATTERN,
+  UNAVAILABLE,
+  readJsonBody,
+  takeMailQuota,
+} from "../../_shared/publicForms.ts";
+import { notifyLimitReached } from "../../_shared/limitNotice.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -22,7 +31,6 @@ interface LeadPayload {
   band: string;
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const parsePayload = (body: unknown): LeadPayload | null => {
   if (typeof body !== "object" || body === null) return null;
@@ -32,7 +40,7 @@ const parsePayload = (body: unknown): LeadPayload | null => {
   const score = candidate.score;
   const band = candidate.band;
   if (typeof source !== "string" || !KNOWN_SOURCES.includes(source)) return null;
-  if (typeof email !== "string" || !EMAIL_PATTERN.test(email)) return null;
+  if (typeof email !== "string" || email.length > 254 || !EMAIL_PATTERN.test(email)) return null;
   if (typeof score !== "number" || !Number.isInteger(score)) return null;
   if (typeof band !== "string" || band.length === 0) return null;
   return {
@@ -68,23 +76,49 @@ const sendResultsEmail = async (payload: LeadPayload): Promise<void> => {
   }
 };
 
+const respond = (body: unknown, status: number) =>
+  new Response(JSON.stringify(body), {
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    status,
+  });
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
+  if (req.method !== "POST") return respond({ error: "method" }, 405);
 
   try {
-    const payload = parsePayload(await req.json());
+    const read = await readJsonBody(req, MAX_BODY_BYTES["capture-lead"]);
+    const payload = read.ok ? parsePayload(read.body) : null;
     if (!payload) return refuse("Invalid lead payload");
 
     if (!bandMatchesScore(payload.score, payload.band)) {
       return refuse("Score and band do not match");
     }
 
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL") ?? "",
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
-    );
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!supabaseUrl || !serviceRoleKey) {
+      console.error("capture-lead: not configured");
+      return respond(UNAVAILABLE, 503);
+    }
+    const supabase = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false },
+    });
+
+    // Before anything is stored or sent: see supabase/_shared/publicForms.ts.
+    const quota = await takeMailQuota(supabase, "capture-lead", {
+      email: payload.email,
+      forwardedFor: req.headers.get("x-forwarded-for"),
+      secret: serviceRoleKey,
+      onLastUnit: () => notifyLimitReached("capture-lead", (key) => Deno.env.get(key)),
+    });
+    if (quota === "busy") return respond(BUSY, 429);
+    if (quota === "error") {
+      console.error("capture-lead: quota check failed");
+      return respond(UNAVAILABLE, 503);
+    }
 
     const { error } = await supabase.from("leads").insert({
       source: payload.source,
@@ -93,22 +127,15 @@ serve(async (req) => {
       band: payload.band,
       wants_trial: false,
     });
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(`insert: ${error.code ?? "unknown"}`);
 
     await sendResultsEmail(payload);
 
-    return new Response(JSON.stringify({ recorded: true }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-      status: 200,
-    });
+    return respond({ recorded: true }, 200);
   } catch (error) {
-    console.error("Error in capture-lead:", error);
-    return new Response(
-      JSON.stringify({ error: (error as Error).message }),
-      {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-        status: 500,
-      },
-    );
+    console.error("Error in capture-lead:", (error as Error).message);
+    // Generic on purpose: an upstream message can carry details of the
+    // database or of Mailgun.
+    return respond(UNAVAILABLE, 500);
   }
 });

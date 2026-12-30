@@ -2,6 +2,16 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.95.3";
 import { readMailgunConfig, sendViaMailgun } from "../../_shared/mailgun.ts";
 import {
+  BUSY,
+  MAX_BODY_BYTES,
+  EMAIL_PATTERN,
+  UNAVAILABLE,
+  escapeHtml,
+  readJsonBody,
+  takeMailQuota,
+} from "../../_shared/publicForms.ts";
+import { notifyLimitReached } from "../../_shared/limitNotice.ts";
+import {
   TEAM_NOTIFICATION_RECIPIENT,
   notifyTeamDegradeOpen,
 } from "../../_shared/surveyNotificationEmail.ts";
@@ -21,7 +31,6 @@ const corsHeaders = {
 };
 
 const TRIAL_LEAD_SOURCE = "lighthouse-trial";
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface TrialRequest {
   readonly email: string;
@@ -33,7 +42,11 @@ const parsePayload = (body: unknown): TrialRequest | null => {
   const candidate = body as Record<string, unknown>;
 
   const email = candidate.email;
-  if (typeof email !== "string" || !EMAIL_PATTERN.test(email.trim())) {
+  if (
+    typeof email !== "string" ||
+    email.trim().length > 254 ||
+    !EMAIL_PATTERN.test(email.trim())
+  ) {
     return null;
   }
 
@@ -41,7 +54,11 @@ const parsePayload = (body: unknown): TrialRequest | null => {
   // license is issued to an organization, and it is the one thing needed to
   // qualify the request.
   const organization = candidate.organization;
-  if (typeof organization !== "string" || organization.trim().length === 0) {
+  if (
+    typeof organization !== "string" ||
+    organization.trim().length === 0 ||
+    organization.trim().length > 200
+  ) {
     return null;
   }
 
@@ -68,28 +85,51 @@ const notifyTeam = (request: TrialRequest): Promise<void> =>
       to: TEAM_NOTIFICATION_RECIPIENT,
       subject: "Lighthouse trial request",
       text: lines.join("\n"),
-      html: `<pre>${lines.join("\n")}</pre>`,
+      // The visitor typed the email and the organization: escaped, so they
+      // cannot add links or markup to the team mail.
+      html: `<pre>${escapeHtml(lines.join("\n"))}</pre>`,
     });
+  });
+
+const respond = (body: unknown, status: number) =>
+  new Response(JSON.stringify(body), {
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+    status,
   });
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
+  if (req.method !== "POST") return respond({ error: "method" }, 405);
 
   try {
-    const request = parsePayload(await req.json());
-    if (!request) {
-      return new Response(JSON.stringify({ error: "Invalid trial request" }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-        status: 400,
-      });
-    }
+    const read = await readJsonBody(req, MAX_BODY_BYTES["request-trial"]);
+    const request = read.ok ? parsePayload(read.body) : null;
+    if (!request) return respond({ error: "Invalid trial request" }, 400);
 
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL") ?? "",
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
-    );
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!supabaseUrl || !serviceRoleKey) {
+      console.error("request-trial: not configured");
+      return respond(UNAVAILABLE, 503);
+    }
+    const supabase = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false },
+    });
+
+    // Before anything is stored or sent: see supabase/_shared/publicForms.ts.
+    const quota = await takeMailQuota(supabase, "request-trial", {
+      email: request.email,
+      forwardedFor: req.headers.get("x-forwarded-for"),
+      secret: serviceRoleKey,
+      onLastUnit: () => notifyLimitReached("request-trial", (key) => Deno.env.get(key)),
+    });
+    if (quota === "busy") return respond(BUSY, 429);
+    if (quota === "error") {
+      console.error("request-trial: quota check failed");
+      return respond(UNAVAILABLE, 503);
+    }
 
     const { error } = await supabase.from("leads").insert({
       source: TRIAL_LEAD_SOURCE,
@@ -99,19 +139,15 @@ serve(async (req) => {
       band: null,
       wants_trial: true,
     });
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(`insert: ${error.code ?? "unknown"}`);
 
     await notifyTeam(request);
 
-    return new Response(JSON.stringify({ recorded: true }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-      status: 200,
-    });
+    return respond({ recorded: true }, 200);
   } catch (error) {
-    console.error("Error in request-trial:", error);
-    return new Response(JSON.stringify({ error: (error as Error).message }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-      status: 500,
-    });
+    console.error("Error in request-trial:", (error as Error).message);
+    // Generic on purpose: an upstream message can carry details of the
+    // database or of Mailgun.
+    return respond(UNAVAILABLE, 500);
   }
 });
