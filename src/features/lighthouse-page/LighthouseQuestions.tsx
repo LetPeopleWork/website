@@ -65,12 +65,16 @@ const QUESTIONS: Question[] = [
     key: "portfolio",
     question: "How is the portfolio doing?",
     answer:
-      "The same flow metrics one level up, and a forecast for every feature. When three teams work on one feature, you get one forecast for all three. It's usually lower than any single team's odds, because all three have to make it.",
+      "The same flow metrics one level up, and a forecast for every feature. When three teams work on one feature, you get one forecast for all three. It's usually lower than any single team's odds, because all three have to make it. Programs and initiatives above your portfolios get dates too, from the same teams.",
     image: {
-      src: lighthouseAsset("features/portfoliodetail.png"),
-      alt: "Portfolio view: features with progress, forecast dates per team, and dependencies",
+      src: lighthouseAsset("features/programdetail.png"),
+      alt: "Program view, one level above the portfolios: objectives with progress and forecasted start and completion dates",
       width: 1920,
       height: 1080,
+    },
+    docs: {
+      href: "https://docs.lighthouse.letpeople.work/settings/terminology.html#levels",
+      label: "How to add programs and initiatives",
     },
   },
   {

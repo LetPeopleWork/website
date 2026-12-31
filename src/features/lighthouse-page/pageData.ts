@@ -201,6 +201,9 @@ export const TIERS = {
 		bullets: [
 			[{ bold: "Everything in Community" }, ", no caps"],
 			["Unlimited teams, portfolios, deliveries"],
+			// The levels feature in the buyer's words, not ours ("levels"). The
+			// trackers are named because Linear and ServiceNow cannot fill a third level.
+			["Forecasts for programs and initiatives above your portfolios (Jira, Azure DevOps)"],
 			["Auth & RBAC, rule-based deliveries, data sync mappings"],
 			["Community Slack, alongside our team"],
 			["Feature requests via ", { link: "ideas.letpeople.work", href: "https://ideas.letpeople.work/" }],

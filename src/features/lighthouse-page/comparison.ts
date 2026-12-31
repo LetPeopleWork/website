@@ -92,7 +92,7 @@ export const COMPARISON_GROUPS: ComparisonGroup[] = [
 		title: "Paid-tier Features",
 		rows: [
 			{
-				feature: { label: "Three or more levels", tooltip: "Add as many levels as you need above your Teams and Portfolios and name them in your own words. Forecasts, Deliveries, metrics and reports work on every one of them. Two levels are free." },
+				feature: { label: "Programs, initiatives and more above your Portfolios", tooltip: "Add as many levels as you need above your Teams and Portfolios and name them in your own words. Forecasts, Deliveries, metrics and reports work on every one of them. Teams and Portfolios are in every edition. The levels above them need Jira, Azure DevOps or CSV." },
 				community: false, self: true, enterprise: true,
 			},
 			{

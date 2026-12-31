@@ -34,7 +34,7 @@ const ITEMS: Item[] = [
     tag: "Hierarchy",
     title: "As many levels as your organization has",
     description:
-      "Lighthouse knew Teams and Portfolios, and many organizations have more above them. Add as many levels as you need, name them in your own words, and get forecasts, Deliveries, metrics and reports on every one of them. Two levels stay free; the third and up need Premium.",
+      "Lighthouse knew Teams and Portfolios, and many organizations have more above them. Add as many levels as you need, name them in your own words, and get forecasts, Deliveries, metrics and reports on every one of them. Two levels stay free; the third and up need Premium, and Jira, Azure DevOps or CSV.",
     version: "v26.12.23.1",
     released: "2026-12-23",
   },

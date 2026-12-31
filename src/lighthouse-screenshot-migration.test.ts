@@ -54,7 +54,7 @@ describe("Lighthouse marketing screenshots are served from the jsDelivr CDN", ()
       "features/teamdetail.png",
       "features/metrics/metricsoverview.png",
       "features/deliveryTimeline.png",
-      "features/portfoliodetail.png",
+      "features/programdetail.png",
       "features/refinement.png",
       "features/report_thenandnow.png",
     ]) {
